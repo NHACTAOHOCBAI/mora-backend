@@ -11,7 +11,12 @@ flowchart TD
     U["Câu hỏi, lịch sử và phạm vi tài liệu"] --> B["Spring kiểm tra quyền và chuẩn bị yêu cầu"]
     B --> R["Router đọc câu hỏi, lịch sử gần và bản tóm tắt"]
     R -->|GENERAL| G["Trả lời bằng kiến thức chung"]
-    R -->|RAG| W["Chuẩn bị truy vấn và tìm ngữ cảnh"]
+    R -->|RAG| D{"Cần tìm chi tiết, tổng quan hay đọc trang?"}
+    D -->|Chi tiết| H["Tìm hybrid top-K"]
+    D -->|Tổng quan hoặc đọc trang| T["Đọc các trang trong phạm vi"]
+    T -->|Chưa rõ nguồn| Q["Hỏi người dùng chọn tài liệu hoặc trang"]
+    H --> W{"Có đủ ngữ cảnh?"}
+    T --> W
     W -->|Có ngữ cảnh| S["Tổng hợp câu trả lời và trích dẫn"]
     W -->|Rỗng| N["Báo thiếu căn cứ"]
     S -->|Thiếu dữ kiện| N
@@ -22,6 +27,7 @@ flowchart TD
     G --> P["Lưu câu hỏi và phản hồi"]
     A --> P
     N --> P
+    Q --> P
     P --> J["Trả JSON cho người hỏi"]
     P --> M["Phát các tin đã lưu qua topic /messages"]
 ```
@@ -61,6 +67,14 @@ Mora lưu nội dung trích xuất theo trang. Khi lập chỉ mục, hệ thố
 
 ### Chọn đoạn cho câu hỏi hiện tại
 
+Router chọn cách lấy ngữ cảnh theo yêu cầu. Câu hỏi tìm một chi tiết dùng hybrid top-K. Tóm tắt, lập dàn ý và so sánh tổng quan đọc theo thứ tự trang trong mỗi tài liệu. Yêu cầu nêu số trang đọc trực tiếp trang hoặc khoảng trang đó.
+
+Với yêu cầu “tóm tắt slide này”, Mora dùng tệp duy nhất đã chọn, tệp duy nhất được nêu tên trong phạm vi hợp lệ hoặc tệp duy nhất sẵn sàng. Khi có nhiều ứng viên, Mora hỏi chọn tệp. Với so sánh nhiều tệp, người dùng có thể chọn hoặc nêu tên từng tệp, hay yêu cầu rõ ràng đọc toàn bộ phạm vi.
+
+Mora đưa các trang vào bước tổng hợp nếu vừa ngân sách 24.000 ký tự ước tính. Với tài liệu dài, Mora chia nhóm liên tiếp theo từng tệp, tối đa 12.000 ký tự văn bản mỗi nhóm và tối đa 12 nhóm mỗi lượt. Mỗi nhóm cung cấp trích đoạn đã đối chiếu với số trang và nội dung gốc. Nếu một nhóm không cung cấp được trích đoạn hợp lệ, Mora báo thiếu căn cứ. Nếu vượt giới hạn số nhóm, Mora yêu cầu thu hẹp phạm vi. Với các chế độ đọc trang và tổng quan, Mora kiểm tra trích dẫn trước khi đưa câu trả lời sang Evaluator.
+
+#### Tìm chi tiết bằng hybrid top-K
+
 1. **Chuẩn bị truy vấn.** Khi có thể tìm trên chỉ mục và câu hỏi có dấu hiệu nối tiếp, Mora dùng tối đa 6 tin gần nhất, mỗi tin tối đa 1.000 ký tự, để bổ sung đối tượng được nhắc tới. Nếu tin cuối của người dùng lặp lại câu hỏi hiện tại, Mora loại tin lặp khỏi lịch sử dùng cho bước này. Khi thiếu lịch sử, tham chiếu mơ hồ, model lỗi, trả rỗng hoặc chạm timeout 2 giây, Mora dùng câu hỏi gốc. Mức sử dụng AI của bước này được ghi dưới tên `rag_query_rewrite`.
 2. **Tìm theo nghĩa và từ khóa.** Dense search, BM25 và bước xếp hạng lại dùng cùng một truy vấn. Kết quả tìm kiếm được giới hạn theo Space và danh sách tài liệu đã chọn.
 3. **Hợp nhất theo thứ hạng và xếp hạng lại.** Với cấu hình mặc định, mỗi cách tìm trả tối đa 20 ứng viên. Bước hợp nhất giữ tối đa 20 đoạn rồi chọn tối đa 5 đoạn để đưa vào ngữ cảnh. Khi bộ xếp hạng lại gặp lỗi, Mora dùng thứ tự sau khi hợp nhất.
@@ -88,6 +102,7 @@ Tên tệp và số trang bên dưới là giả định.
 
 - **Hỏi từ giáo trình.** An chọn *Hệ điều hành – Chương 5.pdf* và hỏi “Bốn điều kiện để xảy ra deadlock là gì?”. Mora tìm đoạn “Điều kiện xảy ra bế tắc”, tổng hợp, kiểm định rồi trả câu trả lời kèm trích dẫn trang 12.
 - **Hỏi nối tiếp.** An hỏi “Điều kiện thứ ba nghĩa là gì?”. Nếu các tin gần nhất đang nói về bế tắc, Mora có thể tìm bằng “Điều kiện thứ ba gây ra bế tắc (deadlock) là gì và có ý nghĩa gì?”. Bước tổng hợp nhận câu hỏi gốc và dùng đoạn tìm được để giải thích điều kiện không thu hồi tài nguyên.
+- **Tóm tắt slide.** An chọn *Hệ điều hành – Chương 5.pdf* và hỏi “Tóm tắt slide này giúp tôi”. Mora đọc các trang theo thứ tự để tổng hợp nội dung của cả tệp và dẫn nguồn theo trang. Nếu An chưa chọn tệp và Space có nhiều tài liệu, Mora hỏi lại tệp nào cần tóm tắt.
 - **Hỏi khi thiếu nguồn.** An hỏi “Giáo trình có nêu ví dụ deadlock trong cơ sở dữ liệu không?”. Nếu ngữ cảnh chỉ nói về các điều kiện xảy ra bế tắc và không đủ để trả lời, Mora báo thiếu căn cứ trong tài liệu.
 - **Chọn nguồn cho câu hỏi nối tiếp.** “Theo giáo trình, điều này nghĩa là gì?” dùng lịch sử để tìm chủ đề và tra tài liệu. “Hãy giải thích điều này bằng kiến thức chung” cho phép Mora dùng kiến thức chung nếu lượt hỏi không đồng thời yêu cầu đối chiếu giáo trình.
 

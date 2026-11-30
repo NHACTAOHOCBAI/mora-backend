@@ -99,7 +99,8 @@ public class ChatServiceImpl implements ChatService {
 
         // Lấy danh sách tài liệu
         List<Document> documents;
-        if (request.getDocumentIds() != null && !request.getDocumentIds().isEmpty()) {
+        boolean documentScopeExplicit = request.getDocumentIds() != null && !request.getDocumentIds().isEmpty();
+        if (documentScopeExplicit) {
             documents = documentRepository.findAllById(request.getDocumentIds());
             if (documents.size() != request.getDocumentIds().stream().distinct().count()
                     || documents.stream().anyMatch(doc -> !doc.getSpace().getId().equals(space.getId()))) {
@@ -168,6 +169,9 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.spaceId = space.getId();
         // Always constrain retrieval to existing, ready documents in this space.
         pythonRequest.documentIds = documents.stream().map(Document::getId).toList();
+        pythonRequest.documentScopeExplicit = documentScopeExplicit;
+        pythonRequest.documentNames = documents.stream().collect(
+                java.util.stream.Collectors.toMap(Document::getId, Document::getName));
         pythonRequest.context = contextItems;
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();

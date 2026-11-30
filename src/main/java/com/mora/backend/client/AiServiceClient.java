@@ -41,6 +41,10 @@ public class AiServiceClient {
         public Long documentId;
         @JsonProperty("document_ids")
         public List<Long> documentIds;
+        @JsonProperty("document_scope_explicit")
+        public boolean documentScopeExplicit;
+        @JsonProperty("document_names")
+        public Map<Long, String> documentNames;
         public List<ContextItem> context;
         public List<HistoryItem> history;
         @JsonProperty("chat_summary")

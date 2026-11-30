@@ -98,8 +98,8 @@ class OpenAiChatServiceTest {
         when(users.getCurrentUser()).thenReturn(user);
         when(spaces.findById(2L)).thenReturn(Optional.of(space));
         when(documents.findBySpaceId(2L)).thenReturn(List.of(
-                Document.builder().id(7L).space(space).status(DocumentStatus.READY).build(),
-                Document.builder().id(8L).space(space).status(DocumentStatus.FAILED).build()));
+                Document.builder().id(7L).name("Ready.pdf").space(space).status(DocumentStatus.READY).build(),
+                Document.builder().id(8L).name("Failed.pdf").space(space).status(DocumentStatus.FAILED).build()));
         when(pages.findByDocumentIdOrderByPageNumberAsc(7L)).thenReturn(List.of());
         when(messages.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var response = new AiServiceClient.PythonChatResponse();
@@ -109,7 +109,9 @@ class OpenAiChatServiceTest {
         var result = chat.chatWithSpace(SpaceChatRequest.builder().spaceId(2L).question("Hỏi").build());
         assertFalse(result.isAnswerFound());
         assertTrue(result.getCitations().isEmpty());
-        verify(ai).callChat(argThat(request -> request.documentIds.equals(List.of(7L))));
+        verify(ai).callChat(argThat(request -> request.documentIds.equals(List.of(7L))
+                && request.documentNames.equals(java.util.Map.of(7L, "Ready.pdf"))
+                && !request.documentScopeExplicit));
         verify(pages, never()).findByDocumentIdOrderByPageNumberAsc(8L);
     }
 }
