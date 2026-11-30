@@ -17,7 +17,7 @@ class BenchmarkDocumentProcessingTest {
         var docs=mock(DocumentRepository.class); var pages=mock(DocumentPageRepository.class);
         var storage=mock(StorageService.class); var regular=mock(AiServiceClient.class);
         var benchmark=mock(BenchmarkAiClient.class);
-        var processor=new DocumentAsyncProcessor(docs,pages,storage,regular,benchmark);
+        var processor=new DocumentAsyncProcessor(docs,pages,storage,regular,benchmark,mock(com.mora.backend.service.impl.DocumentOutlineService.class));
         var doc=new Document();doc.setId(1L);doc.setName("source.pdf");
         when(docs.findById(1L)).thenReturn(Optional.of(doc));when(docs.save(any())).thenAnswer(c -> c.getArgument(0));
         when(storage.uploadFile(anyString(),any(),eq("application/pdf"))).thenReturn("https://example.test/source.pdf");

@@ -60,6 +60,8 @@ public class DocumentServiceImpl implements DocumentService {
                 .space(space)
                 .uploadedBy(currentUser)
                 .status(DocumentStatus.UPLOADING)
+                .outlineStatus("application/pdf".equalsIgnoreCase(contentType)
+                        ? com.mora.backend.model.dto.response.DocumentOutline.Status.PENDING : null)
                 .build();
         doc = documentRepository.save(doc);
         space.setLastActivityAt(LocalDateTime.now());
@@ -88,8 +90,13 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional(readOnly = true)
     public Document getDocumentById(Long documentId) {
-        return documentRepository.findById(documentId)
+        var document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new AppException(ErrorCode.DOCUMENT_NOT_FOUND));
+        var user = userService.getCurrentUser();
+        if (user.getRole() != Role.ROLE_ADMIN && getUserRole(document.getSpace(), user) == null) {
+            throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
+        }
+        return document;
     }
 
     @Override

@@ -2,10 +2,12 @@ package com.mora.backend.controller;
 
 import com.mora.backend.model.dto.response.ApiResponse;
 import com.mora.backend.model.dto.response.DocumentResponse;
+import com.mora.backend.model.dto.response.DocumentOutline;
 import com.mora.backend.exception.AppException;
 import com.mora.backend.exception.ErrorCode;
 import com.mora.backend.model.entity.Document;
 import com.mora.backend.service.DocumentService;
+import com.mora.backend.service.impl.DocumentOutlineService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,13 @@ import java.util.List;
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final DocumentOutlineService outlineService;
+
+    @GetMapping("/{id}/outline")
+    public ApiResponse<DocumentOutline> getOutline(@PathVariable Long id) {
+        var document = documentService.getDocumentById(id);
+        return ApiResponse.<DocumentOutline>builder().result(outlineService.read(document)).build();
+    }
 
     @PostMapping("/upload")
     @Operation(summary = "Tải lên tài liệu PDF mới vào không gian học tập")

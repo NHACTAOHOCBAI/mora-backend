@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mora.backend.service.AiUsageService;
+import com.mora.backend.model.dto.response.DocumentOutline;
+import com.mora.backend.model.entity.DocumentPage;
 
 @Component
 @Slf4j
@@ -30,6 +32,9 @@ public class AiServiceClient {
 
     @Value("${ai-service.url:http://localhost:8000}")
     private String aiServiceUrl;
+
+    @Value("${ai-settings.internal-key}")
+    private String internalKey;
 
     public static class PythonChatRequest {
         public String question;
@@ -174,7 +179,14 @@ public class AiServiceClient {
 
         try {
             PythonParseResponse response = restTemplate.postForObject(url, requestEntity, PythonParseResponse.class);
-            if (response != null && "success".equalsIgnoreCase(response.status)) {
+            if (response != null && "success".equalsIgnoreCase(response.status)
+                    && response.pages != null && !response.pages.isEmpty()) {
+                int expectedPage = 1;
+                for (var page : response.pages) {
+                    if (page == null || page.pageNumber != expectedPage++ || page.text == null || page.text.isBlank()) {
+                        throw new AppException(ErrorCode.PDF_PROCESSING_FAILED);
+                    }
+                }
                 usage.record(response.usage, null, null);
                 return response.pages;
             }
@@ -212,6 +224,21 @@ public class AiServiceClient {
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
         }
     }
+
+    public List<DocumentOutline.Item> generateOutline(Long documentId, Long spaceId, List<DocumentPage> pages) {
+        var payload = pages.stream()
+                .map(page -> Map.of("pageNumber", page.getPageNumber(), "text", page.getText() == null ? "" : page.getText()))
+                .toList();
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.set("X-AI-Service-Key", internalKey);
+        var request = new org.springframework.http.HttpEntity<>(Map.of("pages", payload), headers);
+        var response = restTemplate.postForObject(aiServiceUrl + "/api/outline", request, PythonOutlineResponse.class);
+        if (response == null || response.items() == null) throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+        usage.record(response.usage(), spaceId, documentId);
+        return response.items();
+    }
+
+    public record PythonOutlineResponse(List<DocumentOutline.Item> items, List<AiUsageService.UsageItem> usage) {}
 
     public static class PythonStudyGenerateRequest {
         public Long spaceId;

@@ -28,6 +28,7 @@ public class DocumentAsyncProcessor {
     private final StorageService storageService;
     private final AiServiceClient aiServiceClient;
     private final BenchmarkAiClient benchmarkAiClient;
+    private final DocumentOutlineService outlineService;
 
     @Async
     public void processDocumentAsync(
@@ -54,6 +55,7 @@ public class DocumentAsyncProcessor {
             return;
         }
 
+        List<DocumentPage> pages = new ArrayList<>();
         try {
             // 1. Upload to Cloud Storage
             String fileKey = UUID.randomUUID().toString() + "_" + originalName;
@@ -67,7 +69,6 @@ public class DocumentAsyncProcessor {
             doc = documentRepository.save(doc);
 
             // 2. Extract text (Parsing via Python AI Service Parser)
-            List<DocumentPage> pages = new ArrayList<>();
             if ("application/pdf".equalsIgnoreCase(contentType)) {
                 List<AiServiceClient.PythonPageResponse> parsedPages;
                 if (benchmark) {
@@ -131,6 +132,11 @@ public class DocumentAsyncProcessor {
             doc.setFailureMessage("Không thể xử lý tài liệu. Vui lòng kiểm tra định dạng tệp hoặc thử lại sau.");
             doc.setFailedAt(LocalDateTime.now());
             documentRepository.save(doc);
+            return;
+        }
+
+        if (!benchmark && "application/pdf".equalsIgnoreCase(contentType)) {
+            outlineService.generate(documentId, spaceId, content);
         }
     }
 }
