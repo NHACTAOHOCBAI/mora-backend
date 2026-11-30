@@ -22,4 +22,6 @@ public class SpaceChatRequest {
     private List<ChatMessageDto> history;
 
     private List<Long> documentIds;
+
+    private java.util.UUID requestId;
 }

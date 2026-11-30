@@ -10,15 +10,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mora.backend.service.AiUsageService;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 @Component
 @Slf4j
@@ -41,6 +33,8 @@ public class AiServiceClient {
 
     public static class PythonChatRequest {
         public String question;
+        @JsonProperty("request_id")
+        public java.util.UUID requestId;
         @JsonProperty("space_id")
         public Long spaceId;
         @JsonProperty("document_id")
@@ -51,8 +45,6 @@ public class AiServiceClient {
         public List<HistoryItem> history;
         @JsonProperty("chat_summary")
         public String chatSummary;
-        @JsonProperty("stream_id")
-        public String streamId;
 
         public static class ContextItem {
             public int pageNumber;
@@ -68,6 +60,7 @@ public class AiServiceClient {
     }
 
     public static class PythonChatResponse {
+        public boolean answerFound;
         public String answer;
         public List<Citation> citations;
         public List<AiUsageService.UsageItem> usage;
@@ -117,66 +110,6 @@ public class AiServiceClient {
         check.message = "Không thể kết nối AI service để kiểm tra cấu hình.";
         unavailable.checks = List.of(check);
         return unavailable;
-    }
-
-    public record StreamEvent(String name, JsonNode payload) {}
-
-    /** Proxy Python SSE without buffering the generated answer. */
-    public void streamChat(PythonChatRequest payload, Consumer<StreamEvent> consumer, BooleanSupplier cancelled) {
-        String url = aiServiceUrl + "/api/chat/stream";
-        ObjectMapper mapper = new ObjectMapper();
-        try {
-            restTemplate.execute(url, org.springframework.http.HttpMethod.POST,
-                    request -> {
-                        request.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-                        mapper.writeValue(request.getBody(), payload);
-                    }, response -> {
-                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
-                            String line, event = "message", data = null;
-                            while ((line = reader.readLine()) != null) {
-                                if (line.startsWith("event:")) event = line.substring(6).trim();
-                                else if (line.startsWith("data:")) data = line.substring(5).trim();
-                                else if (line.isBlank() && data != null) {
-                                    JsonNode payloadNode = mapper.readTree(data);
-                                    if ("usage".equals(event)) {
-                                        recordStreamUsage(payloadNode, mapper, payload);
-                                    } else if (!cancelled.getAsBoolean()) {
-                                        consumer.accept(new StreamEvent(event, payloadNode));
-                                    }
-                                    event = "message"; data = null;
-                                }
-                            }
-                        }
-                        return null;
-                    });
-        } catch (Exception e) {
-            if (!cancelled.getAsBoolean()) {
-                log.error("Failed to stream Python AI service", e);
-                throw new AppException(ErrorCode.AI_ENGINE_ERROR);
-            }
-        }
-    }
-
-    /** Tell the AI service to cancel its provider-side background response. */
-    public void cancelStream(String streamId) {
-        try {
-            restTemplate.delete(aiServiceUrl + "/api/chat/stream/{streamId}", streamId);
-        } catch (Exception error) {
-            // The response may already have completed before this request arrived.
-            log.warn("Could not request provider-side cancellation for stream {}", streamId);
-        }
-    }
-
-    private void recordStreamUsage(JsonNode payload, ObjectMapper mapper, PythonChatRequest request) {
-        if (!payload.path("usage").isArray()) return;
-        try {
-            List<AiUsageService.UsageItem> items = mapper.convertValue(payload.path("usage"),
-                    new TypeReference<List<AiUsageService.UsageItem>>() {});
-            log.info("Recording {} streaming AI usage event(s) for space {}", items.size(), request.spaceId);
-            usage.record(items, request.spaceId, request.documentId);
-        } catch (IllegalArgumentException error) {
-            log.warn("Ignoring malformed streaming usage payload");
-        }
     }
 
     public static class PythonSummarizeRequest {

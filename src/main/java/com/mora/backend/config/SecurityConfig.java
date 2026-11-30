@@ -43,10 +43,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                         .accessDeniedHandler(restAccessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
-                        // The initial SSE request is authenticated normally. Spring
-                        // performs an ASYNC redispatch while SseEmitter is flushing;
-                        // it has no request JWT header to authenticate again.
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/api/auth/**",
                                 "/swagger-ui/**",
@@ -56,6 +53,7 @@ public class SecurityConfig {
                                 "/ws/**",
                                 "/api/hello",
                                 "/api/internal/ai-settings/runtime",
+                                "/api/internal/chat-progress",
                                 "/actuator/health/liveness",
                                 "/error"
                         ).permitAll()

@@ -7,11 +7,15 @@ import com.mora.backend.model.entity.*;
 import com.mora.backend.repository.*;
 import com.mora.backend.service.UserService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.List;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,6 +35,16 @@ class OpenAiChatServiceTest {
     @Mock SimpMessagingTemplate socket;
     @InjectMocks ChatServiceImpl chat;
 
+    @BeforeEach
+    void startSynchronization() {
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void clearSynchronization() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
+
     @Test
     void newUserCanChatWithoutAnyPersonalAiConfiguration() {
         var user = User.builder().id(1L).role(Role.ROLE_USER).build();
@@ -40,10 +54,15 @@ class OpenAiChatServiceTest {
         when(documents.findBySpaceId(2L)).thenReturn(List.of());
         when(messages.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var response = new AiServiceClient.PythonChatResponse();
+        response.answerFound = true;
         response.answer = "Xin chào";
         response.citations = List.of();
         when(ai.callChat(any())).thenReturn(response);
         var result = chat.chatWithSpace(SpaceChatRequest.builder().spaceId(2L).question("Chào").build());
+        assertTrue(result.isAnswerFound());
+        verifyNoInteractions(socket);
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        verify(socket, times(2)).convertAndSend(eq("/topic/spaces/2/messages"), any(Object.class));
         assertEquals("Xin chào", result.getAnswer());
         verify(ai).callChat(argThat(request -> request.spaceId.equals(2L) && request.question.equals("Chào")));
     }
@@ -87,7 +106,9 @@ class OpenAiChatServiceTest {
         response.answer = "OK";
         response.citations = List.of();
         when(ai.callChat(any())).thenReturn(response);
-        chat.chatWithSpace(SpaceChatRequest.builder().spaceId(2L).question("Hỏi").build());
+        var result = chat.chatWithSpace(SpaceChatRequest.builder().spaceId(2L).question("Hỏi").build());
+        assertFalse(result.isAnswerFound());
+        assertTrue(result.getCitations().isEmpty());
         verify(ai).callChat(argThat(request -> request.documentIds.equals(List.of(7L))));
         verify(pages, never()).findByDocumentIdOrderByPageNumberAsc(8L);
     }

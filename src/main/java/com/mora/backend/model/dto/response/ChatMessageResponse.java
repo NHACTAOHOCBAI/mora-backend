@@ -15,6 +15,8 @@ import java.util.List;
 @AllArgsConstructor
 public class ChatMessageResponse {
     private Long id;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.UUID requestId;
     private String sender; // "user" hoặc "assistant"
     private MessageType messageType; // USER_MESSAGE, AI_QUERY, AI_RESPONSE
     private String text;
