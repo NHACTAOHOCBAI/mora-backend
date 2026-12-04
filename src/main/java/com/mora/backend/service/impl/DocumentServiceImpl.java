@@ -62,6 +62,8 @@ public class DocumentServiceImpl implements DocumentService {
                 .status(DocumentStatus.UPLOADING)
                 .outlineStatus("application/pdf".equalsIgnoreCase(contentType)
                         ? com.mora.backend.model.dto.response.DocumentOutline.Status.PENDING : null)
+                .summaryStatus("application/pdf".equalsIgnoreCase(contentType)
+                        ? com.mora.backend.model.dto.response.DocumentSummary.Status.PENDING : null)
                 .build();
         doc = documentRepository.save(doc);
         space.setLastActivityAt(LocalDateTime.now());

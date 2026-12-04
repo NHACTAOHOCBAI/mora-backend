@@ -35,6 +35,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 @Slf4j
 public class DocumentOutlineService {
+    static final int PENDING_MINUTES = 15;
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s+(.+?)\\s*#*$");
     private static final int MAX_BOOKMARKS = 1000;
     private static final int MAX_BOOKMARK_DEPTH = 12;
@@ -44,13 +45,24 @@ public class DocumentOutlineService {
     private final ObjectMapper mapper = new ObjectMapper();
 
     public void generate(Long id, Long spaceId, byte[] pdf) {
+        generate(id, spaceId, pdf, null);
+    }
+
+    void generate(Long id, Long spaceId, byte[] pdf, LocalDateTime requestedAt) {
+        Status status;
+        String json = null;
         try {
             var outline = build(id, spaceId, pdf);
-            String json = outline.status() == Status.READY ? mapper.writeValueAsString(outline) : null;
-            documents.finishOutline(id, Status.PENDING, outline.status(), json);
+            status = outline.status();
+            if (status == Status.READY) json = mapper.writeValueAsString(outline);
         } catch (Exception error) {
             log.warn("Could not generate outline for PDF {}", id, error);
-            documents.finishOutline(id, Status.PENDING, Status.FAILED, null);
+            status = Status.FAILED;
+        }
+        if (requestedAt == null) {
+            documents.finishOutline(id, Status.PENDING, status, json);
+        } else {
+            documents.finishRequestedOutline(id, DocumentStatus.READY, Status.PENDING, status, json, requestedAt);
         }
     }
 
@@ -63,11 +75,15 @@ public class DocumentOutlineService {
                 log.warn("Could not read outline for PDF {}", document.getId(), error);
                 status = Status.FAILED;
             }
-        } else if (status == Status.PENDING && document.getUpdatedAt() != null
-                && document.getUpdatedAt().isBefore(LocalDateTime.now().minusMinutes(15))) {
+        } else if (status == Status.PENDING && pendingSince(document) != null
+                && pendingSince(document).isBefore(LocalDateTime.now().minusMinutes(PENDING_MINUTES))) {
             status = Status.FAILED;
         }
         return new DocumentOutline(status == null ? Status.UNAVAILABLE : status, null, List.of());
+    }
+
+    private LocalDateTime pendingSince(Document document) {
+        return document.getOutlineRequestedAt() == null ? document.getUpdatedAt() : document.getOutlineRequestedAt();
     }
 
     private DocumentOutline build(Long id, Long spaceId, byte[] pdf) {
@@ -111,6 +127,7 @@ public class DocumentOutlineService {
     }
 
     private List<Item> bookmarks(byte[] pdf) {
+        if (pdf == null) return List.of();
         try (var document = Loader.loadPDF(pdf)) {
             var outline = document.getDocumentCatalog().getDocumentOutline();
             if (outline == null) return List.of();

@@ -2,6 +2,7 @@ package com.mora.backend.model.entity;
 
 import jakarta.persistence.*;
 import com.mora.backend.model.dto.response.DocumentOutline;
+import com.mora.backend.model.dto.response.DocumentSummary;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -55,6 +56,19 @@ public class Document {
 
     @Column(columnDefinition = "text", updatable = false)
     private String outlineJson;
+
+    @Column(updatable = false)
+    private LocalDateTime outlineRequestedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false)
+    private DocumentSummary.Status summaryStatus;
+
+    @Column(columnDefinition = "text", updatable = false)
+    private String summaryJson;
+
+    @Column(updatable = false)
+    private LocalDateTime summaryRequestedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "space_id", nullable = false)

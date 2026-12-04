@@ -2,6 +2,8 @@ package com.mora.backend.service.impl;
 
 import com.mora.backend.client.AiServiceClient;
 import com.mora.backend.benchmark.BenchmarkAiClient;
+import com.mora.backend.model.dto.response.DocumentSummary;
+import com.mora.backend.model.dto.response.DocumentOutline;
 import com.mora.backend.model.entity.Document;
 import com.mora.backend.model.entity.DocumentPage;
 import com.mora.backend.model.entity.DocumentStatus;
@@ -29,6 +31,7 @@ public class DocumentAsyncProcessor {
     private final AiServiceClient aiServiceClient;
     private final BenchmarkAiClient benchmarkAiClient;
     private final DocumentOutlineService outlineService;
+    private final DocumentSummaryService summaryService;
 
     @Async
     public void processDocumentAsync(
@@ -44,6 +47,31 @@ public class DocumentAsyncProcessor {
     @Async
     public void processBenchmarkDocumentAsync(Long documentId, Long spaceId, byte[] content, String originalName) {
         processDocument(documentId, spaceId, content, originalName, "application/pdf", true);
+    }
+
+    @Async
+    public void generateRequestedOutline(Long id, Long spaceId, String storageUrl, LocalDateTime requestedAt) {
+        byte[] pdf = null;
+        try {
+            pdf = storageService.downloadFile(storageUrl);
+        } catch (RuntimeException error) {
+            log.warn("Could not load PDF {} for bookmarks. Trying stored page text.", id, error);
+        }
+        outlineService.generate(id, spaceId, pdf, requestedAt);
+    }
+
+    @Async
+    public void generateRequestedSummary(Long id, Long spaceId, LocalDateTime requestedAt) {
+        List<DocumentPage> pages;
+        try {
+            pages = documentPageRepository.findByDocumentIdOrderByPageNumberAsc(id);
+        } catch (RuntimeException error) {
+            log.warn("Could not load PDF pages for summary {}", id, error);
+            documentRepository.finishRequestedSummary(id, DocumentStatus.READY, DocumentSummary.Status.PENDING,
+                    DocumentSummary.Status.FAILED, null, requestedAt);
+            return;
+        }
+        summaryService.generate(id, spaceId, pages, requestedAt);
     }
 
     private void processDocument(Long documentId, Long spaceId, byte[] content, String originalName,
@@ -136,7 +164,13 @@ public class DocumentAsyncProcessor {
         }
 
         if (!benchmark && "application/pdf".equalsIgnoreCase(contentType)) {
-            outlineService.generate(documentId, spaceId, content);
+            try {
+                outlineService.generate(documentId, spaceId, content);
+            } finally {
+                if (doc.getSummaryStatus() == DocumentSummary.Status.PENDING) {
+                    summaryService.generate(documentId, spaceId, pages);
+                }
+            }
         }
     }
 }

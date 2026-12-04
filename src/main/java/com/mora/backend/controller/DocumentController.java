@@ -3,11 +3,14 @@ package com.mora.backend.controller;
 import com.mora.backend.model.dto.response.ApiResponse;
 import com.mora.backend.model.dto.response.DocumentResponse;
 import com.mora.backend.model.dto.response.DocumentOutline;
+import com.mora.backend.model.dto.response.DocumentSummary;
 import com.mora.backend.exception.AppException;
 import com.mora.backend.exception.ErrorCode;
 import com.mora.backend.model.entity.Document;
 import com.mora.backend.service.DocumentService;
 import com.mora.backend.service.impl.DocumentOutlineService;
+import com.mora.backend.service.impl.DocumentSummaryService;
+import com.mora.backend.service.impl.DocumentArtifactRefreshService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +30,26 @@ public class DocumentController {
 
     private final DocumentService documentService;
     private final DocumentOutlineService outlineService;
+    private final DocumentSummaryService summaryService;
+    private final DocumentArtifactRefreshService artifactRefresh;
+
+    @PostMapping("/{id}/outline/refresh")
+    public ApiResponse<DocumentOutline> refreshOutline(@PathVariable Long id) {
+        var result = artifactRefresh.refreshOutline(documentService.getDocumentById(id));
+        return ApiResponse.<DocumentOutline>builder().result(result).build();
+    }
+
+    @PostMapping("/{id}/summary/refresh")
+    public ApiResponse<DocumentSummary> refreshSummary(@PathVariable Long id) {
+        var result = artifactRefresh.refreshSummary(documentService.getDocumentById(id));
+        return ApiResponse.<DocumentSummary>builder().result(result).build();
+    }
+
+    @GetMapping("/{id}/summary")
+    public ApiResponse<DocumentSummary> getSummary(@PathVariable Long id) {
+        var document = documentService.getDocumentById(id);
+        return ApiResponse.<DocumentSummary>builder().result(summaryService.read(document)).build();
+    }
 
     @GetMapping("/{id}/outline")
     public ApiResponse<DocumentOutline> getOutline(@PathVariable Long id) {

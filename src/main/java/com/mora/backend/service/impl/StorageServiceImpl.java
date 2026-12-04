@@ -45,6 +45,16 @@ public class StorageServiceImpl implements StorageService {
     }
 
     @Override
+    public byte[] downloadFile(String storageUrl) {
+        String prefix = publicUrl.endsWith("/") ? publicUrl : publicUrl + "/";
+        if (storageUrl == null || !storageUrl.startsWith(prefix) || storageUrl.length() == prefix.length()) {
+            throw new IllegalArgumentException("Invalid stored file URL");
+        }
+        return s3Client.getObjectAsBytes(request -> request.bucket(bucketName)
+                .key(storageUrl.substring(prefix.length()))).asByteArray();
+    }
+
+    @Override
     public void deleteFile(String key) {
         log.info("Deleting file from R2: key={}", key);
         try {

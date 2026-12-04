@@ -79,7 +79,14 @@ class DocumentOutlineServiceTest {
         when(documents.findById(7L)).thenReturn(Optional.of(document));
         when(users.getCurrentUser()).thenReturn(User.builder().id(2L).role(Role.ROLE_USER).build());
         var lookup = new DocumentServiceImpl(documents, null, null, null, members, null, null, users, null);
+        var summaries = mock(DocumentSummaryService.class);
+        var refresh = mock(DocumentArtifactRefreshService.class);
+        var controller = new com.mora.backend.controller.DocumentController(lookup, service, summaries, refresh);
         assertThrows(AppException.class, () -> lookup.getDocumentById(7L));
+        assertThrows(AppException.class, () -> controller.getSummary(7L));
+        assertThrows(AppException.class, () -> controller.refreshOutline(7L));
+        assertThrows(AppException.class, () -> controller.refreshSummary(7L));
+        verifyNoInteractions(summaries, refresh);
         when(users.getCurrentUser()).thenReturn(owner);
         assertSame(document, lookup.getDocumentById(7L));
     }

@@ -17,6 +17,9 @@ public interface SpaceRepository extends JpaRepository<Space, Long> {
     @Query("SELECT s FROM Space s WHERE s.id = :id")
     java.util.Optional<Space> findForUpdate(@Param("id") Long id);
 
+    @Query("SELECT s FROM Document d JOIN d.space s JOIN FETCH s.user WHERE d.id = :id")
+    java.util.Optional<Space> findWithOwnerByDocumentId(@Param("id") Long id);
+
     List<Space> findByUser(User user);
 
     @Query("SELECT DISTINCT s FROM Space s LEFT JOIN SpaceMember sm ON sm.space = s WHERE s.user = :user OR sm.user = :user ORDER BY s.updatedAt DESC")

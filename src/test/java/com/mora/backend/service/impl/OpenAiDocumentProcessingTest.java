@@ -1,6 +1,7 @@
 package com.mora.backend.service.impl;
 
 import com.mora.backend.client.AiServiceClient;
+import com.mora.backend.model.dto.response.DocumentSummary;
 import com.mora.backend.model.entity.*;
 import com.mora.backend.repository.*;
 import com.mora.backend.service.StorageService;
@@ -23,6 +24,7 @@ class OpenAiDocumentProcessingTest {
     @Mock StorageService storage;
     @Mock AiServiceClient ai;
     @Mock DocumentOutlineService outlines;
+    @Mock DocumentSummaryService summaries;
     Document document;
 
     @BeforeEach
@@ -34,7 +36,7 @@ class OpenAiDocumentProcessingTest {
 
     private DocumentAsyncProcessor processor() {
         return new DocumentAsyncProcessor(documents, pages, storage, ai,
-                mock(com.mora.backend.benchmark.BenchmarkAiClient.class), outlines);
+                mock(com.mora.backend.benchmark.BenchmarkAiClient.class), outlines, summaries);
     }
 
     private void setupUpload() {
@@ -55,8 +57,9 @@ class OpenAiDocumentProcessingTest {
     }
 
     @Test
-    void startsPdfOutlineAfterDocumentIsReady() {
+    void startsPdfOutlineAndSummaryAfterDocumentIsReady() {
         setupUpload();
+        document.setSummaryStatus(DocumentSummary.Status.PENDING);
         byte[] pdf = {1, 2};
         var page = new AiServiceClient.PythonPageResponse();
         page.pageNumber = 1;
@@ -66,24 +69,31 @@ class OpenAiDocumentProcessingTest {
             assertEquals(DocumentStatus.READY, document.getStatus());
             return null;
         }).when(outlines).generate(7L, 1L, pdf);
+        doAnswer(invocation -> {
+            assertEquals(DocumentStatus.READY, document.getStatus());
+            return null;
+        }).when(summaries).generate(eq(7L), eq(1L), anyList());
         processor().processDocumentAsync(7L, 1L, pdf, "lesson.pdf", "application/pdf");
-        var order = inOrder(pages, ai, outlines);
+        var order = inOrder(pages, ai, outlines, summaries);
         order.verify(ai).parsePdf(pdf, "lesson.pdf");
         order.verify(pages).saveAll(argThat(saved ->
                 saved.iterator().next().getPageNumber() == 1
                         && saved.iterator().next().getText().equals("Introduction")));
         order.verify(ai).indexDocument(eq(7L), eq(1L), anyString(), anyList());
         order.verify(outlines).generate(7L, 1L, pdf);
+        order.verify(summaries).generate(eq(7L), eq(1L), argThat(saved ->
+                saved.size() == 1 && "Introduction".equals(saved.getFirst().getText())));
     }
 
     @Test
     void failedPdfParseDoesNotPersistPagesOrIndex() {
         setupUpload();
+        document.setSummaryStatus(DocumentSummary.Status.PENDING);
         byte[] pdf = {1, 2};
         when(ai.parsePdf(pdf, "lesson.pdf")).thenThrow(new IllegalStateException("page 2 unreadable"));
         processor().processDocumentAsync(7L, 1L, pdf, "lesson.pdf", "application/pdf");
         assertEquals(DocumentStatus.FAILED, document.getStatus());
-        verifyNoInteractions(pages, outlines);
+        verifyNoInteractions(pages, outlines, summaries);
         verify(ai, never()).indexDocument(anyLong(), anyLong(), anyString(), anyList());
     }
 

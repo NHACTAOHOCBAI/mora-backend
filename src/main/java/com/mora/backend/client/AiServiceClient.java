@@ -12,6 +12,7 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mora.backend.service.AiUsageService;
 import com.mora.backend.model.dto.response.DocumentOutline;
+import com.mora.backend.model.dto.response.DocumentSummary;
 import com.mora.backend.model.entity.DocumentPage;
 
 @Component
@@ -239,6 +240,27 @@ public class AiServiceClient {
     }
 
     public record PythonOutlineResponse(List<DocumentOutline.Item> items, List<AiUsageService.UsageItem> usage) {}
+
+    public DocumentSummary.Content generateDocumentSummary(Long documentId, Long spaceId, List<DocumentPage> pages) {
+        var payload = pages.stream()
+                .map(page -> Map.of("pageNumber", page.getPageNumber(), "text", page.getText()))
+                .toList();
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.set("X-AI-Service-Key", internalKey);
+        var request = new org.springframework.http.HttpEntity<>(Map.of("pages", payload), headers);
+        var response = restTemplate.postForObject(aiServiceUrl + "/api/document-summary", request,
+                PythonDocumentSummaryResponse.class);
+        if (response == null) throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+        usage.record(response.usage(), spaceId, documentId);
+        if (response.status() == DocumentSummary.Status.UNAVAILABLE) return null;
+        if (response.status() != DocumentSummary.Status.READY || response.summary() == null) {
+            throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+        }
+        return response.summary();
+    }
+
+    public record PythonDocumentSummaryResponse(DocumentSummary.Status status, DocumentSummary.Content summary,
+                                                List<AiUsageService.UsageItem> usage) {}
 
     public static class PythonStudyGenerateRequest {
         public Long spaceId;
