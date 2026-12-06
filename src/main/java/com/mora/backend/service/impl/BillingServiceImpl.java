@@ -35,11 +35,14 @@ public class BillingServiceImpl implements BillingService {
         User current = refresh(user);
         if (spaces.countByUserId(current.getId()) >= current.getPlanTier().getMaxOwnedSpaces()) throw new AppException(ErrorCode.SPACE_QUOTA_EXCEEDED);
     }
-    @Override @Transactional public void requireCanUseAi(Space space) {
-        User owner = space.getUser(); if (owner == null || owner.getRole() == Role.ROLE_ADMIN) return;
+    @Override @Transactional public AiAllowance requireCanUseAi(Space space) {
+        User owner = space.getUser();
+        if (owner == null) return AiAllowance.NO_OWNER;
+        if (owner.getRole() == Role.ROLE_ADMIN) return AiAllowance.ADMIN_OWNER_EXEMPT;
         User current = refresh(owner);
         long used = usage.sumTokensByUserAndCreatedAtGreaterThanEqual(current.getId(), current.getPlanPeriodStartedAt());
         if (used >= current.getPlanTier().getMonthlyTokenLimit()) throw new AppException(ErrorCode.AI_TOKEN_QUOTA_EXCEEDED);
+        return AiAllowance.WITHIN_QUOTA;
     }
     private User refresh(User user) {
         User managed = users.findById(user.getId()).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));

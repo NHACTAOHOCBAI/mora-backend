@@ -8,5 +8,7 @@ public interface BillingService {
     List<PlanResponse> getPlans();
     EntitlementResponse changePlan(User user, PlanChangeRequest request, String source);
     void requireCanCreateSpace(User user);
-    void requireCanUseAi(Space space);
+    enum AiAllowance { WITHIN_QUOTA, ADMIN_OWNER_EXEMPT, NO_OWNER }
+
+    AiAllowance requireCanUseAi(Space space);
 }

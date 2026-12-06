@@ -11,12 +11,13 @@ flowchart TD
     U["Câu hỏi, lịch sử và phạm vi tài liệu"] --> B["Spring kiểm tra quyền và chuẩn bị yêu cầu"]
     B --> R["Router đọc câu hỏi, lịch sử gần và bản tóm tắt"]
     R -->|GENERAL| G["Trả lời bằng kiến thức chung"]
-    R -->|RAG| D{"Cần tìm chi tiết, tổng quan hay đọc trang?"}
-    D -->|Chi tiết| H["Tìm hybrid top-K"]
-    D -->|Tổng quan hoặc đọc trang| T["Đọc các trang trong phạm vi"]
-    T -->|Chưa rõ nguồn| Q["Hỏi người dùng chọn tài liệu hoặc trang"]
-    H --> W{"Có đủ ngữ cảnh?"}
+    R -->|RAG| D["Lập kế hoạch tìm căn cứ"]
+    D -->|Tìm chi tiết| H["Tìm hybrid top-K"]
+    D -->|Cần bao quát| T["Đọc theo thứ tự trang hoặc đề mục"]
+    D -->|Chưa rõ phạm vi| Q["Hỏi người dùng làm rõ"]
+    H --> W{"Có căn cứ hữu ích?"}
     T --> W
+    W -->|Cần tìm thêm và còn lượt| D
     W -->|Có ngữ cảnh| S["Tổng hợp câu trả lời và trích dẫn"]
     W -->|Rỗng| N["Báo thiếu căn cứ"]
     S -->|Thiếu dữ kiện| N
@@ -69,18 +70,18 @@ Mora lưu nội dung trích xuất theo trang. Khi lập chỉ mục, hệ thố
 
 ### Chọn đoạn cho câu hỏi hiện tại
 
-Router chọn cách lấy ngữ cảnh theo yêu cầu. Câu hỏi tìm một chi tiết dùng hybrid top-K. Tóm tắt, lập dàn ý và so sánh tổng quan đọc theo thứ tự trang trong mỗi tài liệu. Yêu cầu nêu số trang đọc trực tiếp trang hoặc khoảng trang đó.
+Router lập kế hoạch tìm căn cứ trong cùng lượt phân loại. Kế hoạch dùng hai thao tác. Tìm theo truy vấn lấy các đoạn liên quan bằng hybrid top-K. Đọc theo phạm vi dùng tài liệu, khoảng trang hoặc đề mục Markdown theo thứ tự. Mỗi lượt có tối đa hai vòng, mỗi vòng tối đa bốn thao tác. Vòng hai có thể dùng căn cứ từ vòng một để xác định tên các mục cần tìm tiếp. Khi kế hoạch không hợp lệ, Mora dùng chế độ truy xuất theo phạm vi mà router đã xác định.
 
 Với yêu cầu “tóm tắt slide này”, Mora dùng tệp duy nhất đã chọn, tệp duy nhất được nêu tên trong phạm vi hợp lệ hoặc tệp duy nhất sẵn sàng. Khi có nhiều ứng viên, Mora hỏi chọn tệp. Với so sánh nhiều tệp, người dùng có thể chọn hoặc nêu tên từng tệp, hay yêu cầu rõ ràng đọc toàn bộ phạm vi.
 
-Mora đưa các trang vào bước tổng hợp nếu vừa ngân sách 24.000 ký tự ước tính. Với tài liệu dài, Mora chia nhóm liên tiếp theo từng tệp, tối đa 12.000 ký tự văn bản mỗi nhóm và tối đa 12 nhóm mỗi lượt. Mỗi nhóm cung cấp trích đoạn đã đối chiếu với số trang và nội dung gốc. Nếu một nhóm không cung cấp được trích đoạn hợp lệ, Mora báo thiếu căn cứ. Nếu vượt giới hạn số nhóm, Mora yêu cầu thu hẹp phạm vi. Với các chế độ đọc trang và tổng quan, Mora kiểm tra trích dẫn trước khi đưa câu trả lời sang Evaluator.
+Mora có thể đưa trực tiếp các trang vào bước tổng hợp khi phần đọc vừa ngân sách 24.000 ký tự ước tính. Với phần đọc dài, Mora chia nhóm liên tiếp theo từng tệp, tối đa 12.000 ký tự mỗi nhóm và 12 nhóm cho cả kế hoạch. Với câu hỏi liệt kê, mỗi nhóm cung cấp căn cứ cho các mục tìm thấy. Mora đối chiếu trích đoạn với số trang và nội dung gốc rồi tổng hợp các mục từ các nhóm. Nếu còn phần chưa đọc hoặc chưa thu đủ căn cứ, câu trả lời nêu giới hạn đó. [Thực thi kế hoạch](../../mora-ai/app/services/evidence_plan.py)
 
 #### Tìm chi tiết bằng hybrid top-K
 
-1. **Chuẩn bị truy vấn.** Khi có thể tìm trên chỉ mục và câu hỏi có dấu hiệu nối tiếp, Mora dùng tối đa 6 tin gần nhất, mỗi tin tối đa 1.000 ký tự, để bổ sung đối tượng được nhắc tới. Nếu tin cuối của người dùng lặp lại câu hỏi hiện tại, Mora loại tin lặp khỏi lịch sử dùng cho bước này. Khi thiếu lịch sử, tham chiếu mơ hồ, model lỗi, trả rỗng hoặc chạm timeout 2 giây, Mora dùng câu hỏi gốc. Mức sử dụng AI của bước này được ghi dưới tên `rag_query_rewrite`.
+1. **Chuẩn bị truy vấn.** Với kế hoạch hợp lệ, router viết truy vấn từ câu hỏi và lịch sử. Mỗi vế cần tìm căn cứ riêng có thể dùng một truy vấn riêng. Khi thiếu kế hoạch dùng được, hệ thống tạo một việc tìm hoặc đọc dựa trên phạm vi. Việc này dùng truy vấn đã được Router làm rõ từ hội thoại nếu có, hoặc dùng câu hỏi gốc.
 2. **Tìm theo nghĩa và từ khóa.** Dense search, BM25 và bước xếp hạng lại dùng cùng một truy vấn. Kết quả tìm kiếm được giới hạn theo Space và danh sách tài liệu đã chọn.
 3. **Hợp nhất theo thứ hạng và xếp hạng lại.** Với cấu hình mặc định, mỗi cách tìm trả tối đa 20 ứng viên. Bước hợp nhất giữ tối đa 20 đoạn rồi chọn tối đa 5 đoạn để đưa vào ngữ cảnh. Khi bộ xếp hạng lại gặp lỗi, Mora dùng thứ tự sau khi hợp nhất.
-4. **Dùng nội dung theo trang khi cần.** Nếu chỉ mục không trả đoạn nào hoặc tìm trên chỉ mục đang tắt, Mora dùng các trang nhận trong yêu cầu. Lỗi truy xuất được trả về dưới dạng lỗi API.
+4. **Dùng nội dung theo trang khi cần.** Khi chỉ mục không trả đoạn nào hoặc đang tắt, planner xếp hạng các trang đã lưu theo từ khóa và cụm từ trong truy vấn. Bước tổng hợp nhận tối đa năm trang phù hợp trong phạm vi đã chọn. Lỗi truy xuất được trả về dưới dạng lỗi API.
 
 [Điều phối retrieval](../../mora-ai/app/services/chat_service.py) · [Hybrid search và xếp hạng](../../mora-ai/app/services/retrieval_service.py)
 
@@ -88,7 +89,7 @@ Mora đưa các trang vào bước tổng hợp nếu vừa ngân sách 24.000 k
 
 Router đọc câu hỏi gốc, tối đa 12 tin nhắn cuối và bản tóm tắt nếu có. RAG là nhánh mặc định cho câu hỏi học thuật, câu hỏi nối tiếp về tài liệu và lượt có ý định chưa rõ. Router chỉ cho phép hỏi đáp chung khi xác định lượt hỏi không cần căn cứ tài liệu và có một trong ba lý do hợp lệ gồm giao tiếp xã giao, tác vụ độc lập ngoài phạm vi học tập hoặc yêu cầu rõ ràng dùng kiến thức chung. Nếu kết quả định tuyến thiếu lý do hợp lệ hoặc đồng thời báo cần căn cứ tài liệu, Mora chọn RAG.
 
-Trong nhánh RAG, bước tổng hợp nhận câu hỏi gốc, lịch sử, bản tóm tắt và ngữ cảnh đã chọn. Model trả văn bản, danh sách trích dẫn và cờ đủ dữ kiện. Nếu đủ dữ kiện, Evaluator đối chiếu văn bản với ngữ cảnh. Mora chấp nhận kết quả khi Evaluator xác nhận câu trả lời bám nguồn hoặc cho điểm từ 0,7 trở lên. Khi chưa đạt, Mora thử tổng hợp lại một lần với cùng ngữ cảnh. Các trích dẫn cuối cùng được gom theo tài liệu và trang.
+Trong nhánh RAG, bước tổng hợp nhận câu hỏi gốc, lịch sử, bản tóm tắt và ngữ cảnh theo từng việc tìm. Nếu căn cứ chỉ đủ cho một phần, Mora có thể trả lời phần đó và nêu dữ kiện còn thiếu. Mọi câu trả lời RAG đều qua bước xác minh đoạn trích và trang nguồn, rồi cần Evaluator xác nhận câu trả lời bám nguồn. Khi chưa đạt, Mora thử tổng hợp lại một lần với cùng ngữ cảnh. Các trích dẫn cuối cùng được gom theo tài liệu và trang.
 
 | Tình huống | Kết quả |
 | --- | --- |
@@ -110,6 +111,6 @@ Tên tệp và số trang bên dưới là giả định.
 
 ## 5. Vòng đời bộ nhớ hội thoại
 
-Lịch sử đi kèm mỗi yêu cầu gồm vai trò và nội dung từng tin. Bước viết lại truy vấn và bước tạo câu trả lời đọc các cửa sổ lịch sử tương ứng.
+Lịch sử đi kèm mỗi yêu cầu gồm vai trò và nội dung từng tin. Router và bước tạo câu trả lời đọc các cửa sổ lịch sử tương ứng.
 
 Sau khi lưu câu trả lời, Spring kích hoạt tóm tắt nền khi số tin nhắn của trợ lý trong Space chia hết cho 6. Yêu cầu tóm tắt gồm lịch sử đi kèm lượt hỏi, câu hỏi và phản hồi mới. Lần đầu dùng toàn bộ danh sách đã nhận. Các lần sau dùng bản tóm tắt cũ và tối đa 12 tin cuối. Bản tóm tắt mới được lưu khi tác vụ thành công. [Điều phối chat](../src/main/java/com/mora/backend/service/impl/ChatServiceImpl.java) · [Tác vụ tóm tắt](../src/main/java/com/mora/backend/service/impl/ChatSummaryHelper.java)

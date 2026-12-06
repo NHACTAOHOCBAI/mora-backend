@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mora.backend.service.AiUsageService;
+import com.mora.backend.service.AiTraceStore;
 import com.mora.backend.model.dto.response.DocumentOutline;
 import com.mora.backend.model.dto.response.DocumentSummary;
 import com.mora.backend.model.entity.DocumentPage;
@@ -21,6 +22,7 @@ import com.mora.backend.model.entity.DocumentPage;
 public class AiServiceClient {
 
     private final AiUsageService usage;
+    private final AiTraceStore traces;
 
     private final RestTemplate restTemplate = createRestTemplate();
 
@@ -49,6 +51,8 @@ public class AiServiceClient {
         public List<Long> documentIds;
         @JsonProperty("document_scope_explicit")
         public boolean documentScopeExplicit;
+        @JsonProperty("trace_enabled")
+        public boolean traceEnabled;
         @JsonProperty("document_names")
         public Map<Long, String> documentNames;
         public List<ContextItem> context;
@@ -86,8 +90,24 @@ public class AiServiceClient {
     public PythonChatResponse callChat(PythonChatRequest request) {
         String url = aiServiceUrl + "/api/chat";
         try {
-            PythonChatResponse response = restTemplate.postForObject(url, request, PythonChatResponse.class);
-            if (response != null) usage.record(response.usage, request.spaceId, request.documentId);
+            Object body = request;
+            if (request.traceEnabled && internalKey != null && !internalKey.isBlank()) {
+                var headers = new org.springframework.http.HttpHeaders();
+                headers.set("X-AI-Service-Key", internalKey.trim());
+                body = new org.springframework.http.HttpEntity<>(request, headers);
+            }
+            PythonChatResponse response = restTemplate.postForObject(url, body, PythonChatResponse.class);
+            if (response != null) {
+                traceChatMilestone(request, 400, "dispatch", "done", null);
+                traceChatMilestone(request, 401, "usage", "running", null);
+                try {
+                    usage.record(response.usage, request.spaceId, request.documentId);
+                    traceChatMilestone(request, 402, "usage", "done", "save");
+                } catch (RuntimeException error) {
+                    traceChatMilestone(request, 402, "usage", "failed", "result");
+                    throw error;
+                }
+            }
             return response;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             log.error("Failed to call Python AI service /api/chat. Error response: {}", e.getResponseBodyAsString(), e);
@@ -95,6 +115,15 @@ public class AiServiceClient {
         } catch (Exception e) {
             log.error("Failed to call Python AI service /api/chat", e);
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+        }
+    }
+
+    private void traceChatMilestone(PythonChatRequest request, int sequence, String step, String state, String target) {
+        if (!request.traceEnabled) return;
+        try {
+            traces.milestone(request.requestId, sequence, step, state, target, Map.of());
+        } catch (RuntimeException error) {
+            log.debug("Could not record AI trace step {}", step);
         }
     }
 

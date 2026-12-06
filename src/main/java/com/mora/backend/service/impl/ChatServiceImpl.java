@@ -10,6 +10,7 @@ import com.mora.backend.model.dto.response.ChatMessageResponse;
 import com.mora.backend.model.dto.response.SpaceChatResponse;
 import com.mora.backend.model.entity.*;
 import com.mora.backend.repository.*;
+import com.mora.backend.service.BillingService;
 import com.mora.backend.service.ChatService;
 import com.mora.backend.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.time.LocalDateTime;
 
 @Service
@@ -38,10 +42,11 @@ public class ChatServiceImpl implements ChatService {
     private final AiServiceClient aiServiceClient;
     private final ChatSummaryHelper chatSummaryHelper;
     private final UserService userService;
-    private final com.mora.backend.service.BillingService billingService;
+    private final BillingService billingService;
     private final SimpMessagingTemplate messagingTemplate;
     private final com.mora.backend.service.ChatStateNotifier chatStateNotifier;
     private final com.mora.backend.service.AiChatProgress progress;
+    private final com.mora.backend.service.AiTraceStore traces;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final int SUMMARY_BATCH_INTERVAL = 6;
@@ -95,7 +100,26 @@ public class ChatServiceImpl implements ChatService {
         if (currentUser.getRole() != Role.ROLE_ADMIN && userRole == null) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
-        if (billingService != null) billingService.requireCanUseAi(space);
+        UUID requestId = request.getRequestId() == null ? UUID.randomUUID() : request.getRequestId();
+        var tracePhase = new AtomicReference<>("billing");
+        var quotaExceeded = new AtomicBoolean();
+        boolean traceEnabled = startTrace(requestId, space.getId(), currentUser.getId(), request.getQuestion(),
+                tracePhase, quotaExceeded);
+        BillingService.AiAllowance allowance;
+        try {
+            allowance = billingService == null ? null : billingService.requireCanUseAi(space);
+        } catch (AppException error) {
+            quotaExceeded.set(error.getErrorCode() == ErrorCode.AI_TOKEN_QUOTA_EXCEEDED);
+            throw error;
+        }
+        tracePhase.set("scope");
+        if (traceEnabled) {
+            try {
+                traces.prepareScope(requestId, allowance);
+            } catch (RuntimeException error) {
+                log.debug("Could not record trace scope {}", requestId);
+            }
+        }
 
         // Lấy danh sách tài liệu
         List<Document> documents;
@@ -147,13 +171,13 @@ public class ChatServiceImpl implements ChatService {
         }
 
         // Lưu câu hỏi của User (AI_QUERY)
-        var requestId = request.getRequestId();
-        if (requestId != null) {
+        if (request.getRequestId() != null) {
             progress.start(requestId, space.getId(), request.getQuestion(), currentUser);
         }
         ChatMessage userMessage = ChatMessage.builder()
                 .sender("user")
                 .messageType(MessageType.AI_QUERY)
+                .requestId(requestId)
                 .user(currentUser)
                 .text(request.getQuestion())
                 .selectedDocumentIds(docIdsJson)
@@ -165,7 +189,8 @@ public class ChatServiceImpl implements ChatService {
         // Gọi Python AI Service
         AiServiceClient.PythonChatRequest pythonRequest = new AiServiceClient.PythonChatRequest();
         pythonRequest.question = request.getQuestion();
-        pythonRequest.requestId = requestId;
+        pythonRequest.requestId = traceEnabled || request.getRequestId() != null ? requestId : null;
+        pythonRequest.traceEnabled = traceEnabled;
         pythonRequest.spaceId = space.getId();
         // Always constrain retrieval to existing, ready documents in this space.
         pythonRequest.documentIds = documents.stream().map(Document::getId).toList();
@@ -176,8 +201,19 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();
 
+        tracePhase.set("dispatch");
+        if (traceEnabled) {
+            try {
+                traces.dispatch(requestId, pythonRequest.documentIds, contextItems.size());
+            } catch (RuntimeException error) {
+                log.warn("Could not record AI trace dispatch {}", requestId, error);
+            }
+        }
         AiServiceClient.PythonChatResponse pythonResponse = aiServiceClient.callChat(pythonRequest);
-        if (requestId != null) progress.saving(requestId);
+        if (pythonResponse == null) throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+        tracePhase.set("save");
+        traceMilestone(traceEnabled, requestId, 403, "save", "running", null, java.util.Map.of());
+        if (request.getRequestId() != null) progress.saving(requestId);
 
 
         // Lưu phản hồi của Assistant
@@ -191,6 +227,7 @@ public class ChatServiceImpl implements ChatService {
         ChatMessage assistantMessage = ChatMessage.builder()
                 .sender("assistant")
                 .messageType(MessageType.AI_RESPONSE)
+                .requestId(requestId)
                 .text(pythonResponse.answer)
                 .space(space)
                 .citations(citationsJson)
@@ -202,7 +239,7 @@ public class ChatServiceImpl implements ChatService {
         var answerMessage = mapToResponse(assistantMessage);
         questionMessage.setRequestId(requestId);
         answerMessage.setRequestId(requestId);
-        publishAiMessages(space.getId(), questionMessage, answerMessage);
+        publishAiMessages(space.getId(), questionMessage, answerMessage, traceEnabled);
 
         // Kích hoạt tóm tắt ngầm nếu đạt chu kỳ
         try {
@@ -225,8 +262,14 @@ public class ChatServiceImpl implements ChatService {
                         space.getId(), 
                         fullHistoryForSummary
                 );
+                traceMilestone(traceEnabled, requestId, 404, "save", "branch", "background_summary", java.util.Map.of());
+                traceMilestone(traceEnabled, requestId, 405, "background_summary", "done", null,
+                        java.util.Map.of("status", "scheduled"));
             }
         } catch (Exception e) {
+            traceMilestone(traceEnabled, requestId, 404, "save", "branch", "background_summary", java.util.Map.of());
+            traceMilestone(traceEnabled, requestId, 405, "background_summary", "recovered", null,
+                    java.util.Map.of("reason", "scheduling_failed", "errorType", e.getClass().getSimpleName()));
             log.error("Failed to trigger background chat summarization", e);
         }
 
@@ -249,19 +292,35 @@ public class ChatServiceImpl implements ChatService {
                 .build();
     }
 
-    private void publishAiMessages(Long spaceId, ChatMessageResponse question, ChatMessageResponse answer) {
+    private void publishAiMessages(Long spaceId, ChatMessageResponse question, ChatMessageResponse answer,
+                                   boolean traceEnabled) {
         var topic = "/topic/spaces/" + spaceId + "/messages";
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                UUID requestId = answer.getRequestId();
+                traceMilestone(traceEnabled, requestId, 406, "save", "done", "publish", java.util.Map.of());
                 try {
                     messagingTemplate.convertAndSend(topic, question);
                     messagingTemplate.convertAndSend(topic, answer);
+                    traceMilestone(traceEnabled, requestId, 407, "publish", "done", "result", java.util.Map.of());
                 } catch (org.springframework.messaging.MessagingException error) {
+                    traceMilestone(traceEnabled, requestId, 407, "publish", "recovered", "result",
+                            java.util.Map.of("errorType", error.getClass().getSimpleName(), "reason", "history_still_available"));
                     log.warn("AI messages committed but realtime delivery failed for space {}", spaceId, error);
                 }
             }
         });
+    }
+
+    private void traceMilestone(boolean enabled, UUID id, int sequence, String step, String state, String target,
+                                java.util.Map<String, Object> data) {
+        if (!enabled) return;
+        try {
+            traces.milestone(id, sequence, step, state, target, data);
+        } catch (RuntimeException error) {
+            log.debug("Could not record trace {} step {}", id, step);
+        }
     }
 
     @Override
@@ -302,7 +361,30 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private ChatMessageResponse mapToResponse(ChatMessage msg) {
-        return com.mora.backend.util.ChatMessageMapper.toResponse(msg, objectMapper);
+        var response = com.mora.backend.util.ChatMessageMapper.toResponse(msg, objectMapper);
+        response.setRequestId(msg.getRequestId());
+        return response;
+    }
+
+    private boolean startTrace(UUID id, Long spaceId, Long userId, String question, AtomicReference<String> phase,
+                               AtomicBoolean quotaExceeded) {
+        try {
+            if (!traces.enabled(spaceId) || !traces.start(id, spaceId, userId, question)) return false;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    try {
+                        traces.finish(id, status == STATUS_COMMITTED, phase.get(), quotaExceeded.get());
+                    } catch (RuntimeException error) {
+                        log.warn("Could not finish AI trace {}", id, error);
+                    }
+                }
+            });
+            return true;
+        } catch (RuntimeException error) {
+            log.warn("Could not start AI trace {}", id, error);
+            return false;
+        }
     }
 
     private void touchActivity(Space space) {
