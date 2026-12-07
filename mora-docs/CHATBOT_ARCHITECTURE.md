@@ -8,28 +8,40 @@ Giao diện gửi `POST /api/chat/space` cùng câu hỏi, lịch sử và mã t
 
 ```mermaid
 flowchart TD
-    U["Câu hỏi, lịch sử và phạm vi tài liệu"] --> B["Spring kiểm tra quyền và chuẩn bị yêu cầu"]
-    B --> R["Router đọc câu hỏi, lịch sử gần và bản tóm tắt"]
-    R -->|GENERAL| G["Trả lời bằng kiến thức chung"]
-    R -->|RAG| D{"Cần tìm chi tiết, tổng quan hay đọc trang?"}
-    D -->|Chi tiết| H["Tìm hybrid top-K"]
-    D -->|Tổng quan hoặc đọc trang| T["Đọc các trang trong phạm vi"]
-    T -->|Chưa rõ nguồn| Q["Hỏi người dùng chọn tài liệu hoặc trang"]
-    H --> W{"Có đủ ngữ cảnh?"}
-    T --> W
-    W -->|Có ngữ cảnh| S["Tổng hợp câu trả lời và trích dẫn"]
-    W -->|Rỗng| N["Báo thiếu căn cứ"]
+    U["Câu hỏi gốc, lịch sử gần đây, bản tóm tắt hội thoại<br/>và danh sách tài liệu trong phạm vi"] --> R{"Router chọn hướng trả lời"}
+    R -->|GENERAL| G["Tạo câu trả lời bằng kiến thức chung"]
+    R -->|RAG| D{"Chọn cách lấy căn cứ"}
+
+    D -->|targeted| H["Viết lại truy vấn nối tiếp khi cần<br/>Tìm hybrid top-K khi đủ điều kiện"]
+    H -->|Bỏ qua hybrid hoặc chỉ mục trả rỗng| F["Dùng nội dung trang có sẵn"]
+    D -->|overview| O["Đọc tài liệu theo thứ tự trang"]
+    D -->|page| P["Lấy trang hoặc khoảng trang được yêu cầu"]
+    O --> T
+    P --> T
+    T{"Phạm vi rõ và trong giới hạn?"}
+    T -->|Không| C["Yêu cầu làm rõ hoặc thu hẹp phạm vi"]
+    T -->|Có| B["Dùng trang đã chọn hoặc trích đoạn<br/>đã đối chiếu với nguồn nếu nội dung dài"]
+
+    H -->|Có kết quả hybrid| W{"Có ngữ cảnh?"}
+    F --> W
+    B --> W
+    W -->|Không| N["Báo thiếu căn cứ"]
+    W -->|Có| S["Tổng hợp câu trả lời và trích dẫn<br/>từ câu hỏi gốc và ngữ cảnh"]
     S -->|Thiếu dữ kiện| N
-    S -->|Đủ dữ kiện| E["Evaluator đối chiếu câu trả lời với ngữ cảnh"]
-    E -->|Đạt| A["Câu trả lời và trích dẫn"]
-    E -->|Chưa đạt và còn lượt thử| S
-    E -->|Hết lượt thử| N
-    G --> P["Lưu câu hỏi và phản hồi"]
-    A --> P
-    N --> P
-    Q --> P
-    P --> J["Trả JSON cho người hỏi"]
-    P --> M["Phát các tin đã lưu qua topic /messages"]
+    S -->|Đủ dữ kiện, targeted| E{"Evaluator chấp nhận?"}
+    S -->|Đủ dữ kiện, overview hoặc page| V{"Mỗi tài liệu trong ngữ cảnh<br/>có trích dẫn hợp lệ?"}
+    V -->|Có| E
+    V -->|Không| L{"Còn lượt tổng hợp lại?"}
+    E -->|Không| L
+    L -->|Có, thử lại một lần với cùng ngữ cảnh| S
+    L -->|Không| N
+
+    E -->|Có| A["Trả lời kèm trích dẫn"]
+    G --> J["Trả kết quả AI"]
+    A --> J
+    C --> J
+    N --> J
+    R -.->|Lỗi trong quá trình xử lý AI| X["Trả lỗi xử lý"]
 ```
 
 Sau khi request kết thúc, giao diện tải lại lịch sử. Giao diện hợp nhất các tin từ lịch sử và WebSocket theo ID. Hệ thống vẫn có thể hiển thị câu trả lời đã lưu khi người hỏi mất kết nối WebSocket. [API Spring](../src/main/java/com/mora/backend/controller/ChatController.java) · [API Python](../../mora-ai/app/api/v1/endpoints/chat.py)
