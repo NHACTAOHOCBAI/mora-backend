@@ -41,6 +41,8 @@ public class AiServiceClient {
         public String question;
         @JsonProperty("request_id")
         public java.util.UUID requestId;
+        @JsonProperty("progress_id")
+        public java.util.UUID progressId;
         @JsonProperty("space_id")
         public Long spaceId;
         @JsonProperty("document_id")
@@ -99,10 +101,12 @@ public class AiServiceClient {
             if (response != null) usage.record(response.usage, request.spaceId, request.documentId);
             return response;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
-            log.error("Python AI service /api/chat returned HTTP {}", e.getStatusCode().value());
+            log.error("chat.ai_http request_id={} space_id={} stage=ai outcome=error http_status={}",
+                    request.requestId, request.spaceId, e.getStatusCode().value());
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
         } catch (Exception e) {
-            log.error("Failed to call Python AI service /api/chat", e);
+            log.error("chat.ai_http request_id={} space_id={} stage=ai outcome=error error_type={}",
+                    request.requestId, request.spaceId, e.getClass().getSimpleName());
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
         }
     }

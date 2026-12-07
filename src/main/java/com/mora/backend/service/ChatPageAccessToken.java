@@ -17,6 +17,7 @@ import java.util.UUID;
 /** Short-lived capability used only by the AI service to read pages for one chat turn. */
 @Component
 public class ChatPageAccessToken {
+    private static final String PURPOSE = "chat-pages";
     private final SecretKey key;
     private final long ttlSeconds;
 
@@ -31,11 +32,11 @@ public class ChatPageAccessToken {
 
     public String issue(User user, Long spaceId, List<Long> documentIds, UUID requestId) {
         Instant now = Instant.now();
-        return Jwts.builder().subject(String.valueOf(user.getId())).issuedAt(java.util.Date.from(now))
+        return Jwts.builder().claim("purpose", PURPOSE).subject(String.valueOf(user.getId())).issuedAt(java.util.Date.from(now))
                 .expiration(java.util.Date.from(now.plusSeconds(ttlSeconds))).claim("spaceId", spaceId)
                 .claim("documentIds", documentIds).claim("requestId", String.valueOf(requestId))
                 .signWith(key).compact();
     }
 
-    public Claims verify(String token) { return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload(); }
+    public Claims verify(String token) { return Jwts.parser().require("purpose", PURPOSE).verifyWith(key).build().parseSignedClaims(token).getPayload(); }
 }

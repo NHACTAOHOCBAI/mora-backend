@@ -88,6 +88,12 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional
     public SpaceChatResponse chatWithSpace(SpaceChatRequest request) {
+        return chatWithSpace(request, null);
+    }
+
+    @Override
+    @Transactional
+    public SpaceChatResponse chatWithSpace(SpaceChatRequest request, java.util.UUID attemptId) {
         User currentUser = userService.getCurrentUser();
 
         Space space = spaceRepository.findById(request.getSpaceId())
@@ -151,8 +157,8 @@ public class ChatServiceImpl implements ChatService {
 
         // Lưu câu hỏi của User (AI_QUERY)
         var requestId = request.getRequestId();
-        if (requestId != null) {
-            progress.start(requestId, space.getId(), request.getQuestion(), currentUser);
+        if (attemptId != null) {
+            progress.start(attemptId, requestId, space.getId(), request.getQuestion(), currentUser);
         }
         ChatMessage userMessage = ChatMessage.builder()
                 .sender("user")
@@ -170,7 +176,10 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.question = request.getQuestion();
         // A request capability must always be bound to a concrete id, even for
         // older clients which did not send one.
-        pythonRequest.requestId = requestId == null ? java.util.UUID.randomUUID() : requestId;
+        String correlationId = org.slf4j.MDC.get("chat_request_id");
+        pythonRequest.requestId = requestId != null ? requestId : correlationId != null
+                ? java.util.UUID.fromString(correlationId) : java.util.UUID.randomUUID();
+        pythonRequest.progressId = attemptId;
         pythonRequest.spaceId = space.getId();
         // Always constrain retrieval to existing, ready documents in this space.
         pythonRequest.documentIds = documents.stream().map(Document::getId).toList();
@@ -188,8 +197,25 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();
 
-        AiServiceClient.PythonChatResponse pythonResponse = aiServiceClient.callChat(pythonRequest);
-        if (requestId != null) progress.saving(requestId);
+        log.info("chat.scope_checked request_id={} space_id={} stage=scope outcome=allowed ready_documents={}",
+                pythonRequest.requestId, space.getId(), documents.size());
+        log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=started pipeline={} payload_pages={}",
+                pythonRequest.requestId, space.getId(), attemptId,
+                metadataChatContract ? "metadata" : "legacy", contextItems.size());
+        long aiStarted = System.nanoTime();
+        AiServiceClient.PythonChatResponse pythonResponse;
+        try {
+            pythonResponse = aiServiceClient.callChat(pythonRequest);
+        } catch (RuntimeException error) {
+            log.warn("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=error elapsed_ms={}",
+                    pythonRequest.requestId, space.getId(), attemptId,
+                    java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - aiStarted));
+            throw error;
+        }
+        log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=returned answer_found={} elapsed_ms={}",
+                pythonRequest.requestId, space.getId(), attemptId, pythonResponse.answerFound,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - aiStarted));
+        if (attemptId != null) progress.saving(attemptId);
 
 
         // Lưu phản hồi của Assistant
@@ -214,7 +240,7 @@ public class ChatServiceImpl implements ChatService {
         var answerMessage = mapToResponse(assistantMessage);
         questionMessage.setRequestId(requestId);
         answerMessage.setRequestId(requestId);
-        publishAiMessages(space.getId(), questionMessage, answerMessage);
+        publishAiMessages(space.getId(), pythonRequest.requestId, attemptId, questionMessage, answerMessage);
 
         // Kích hoạt tóm tắt ngầm nếu đạt chu kỳ
         try {
@@ -259,10 +285,14 @@ public class ChatServiceImpl implements ChatService {
                 .answer(pythonResponse.answer)
                 .citations(responseCitations)
                 .build();
-        if (requestId != null) {
+        if (attemptId != null) {
             try {
-                jdbcTemplate.update("UPDATE ai_chat_turns SET status='COMPLETED', response_json=? WHERE user_id=? AND space_id=? AND request_id=? AND status='PROCESSING'",
-                        objectMapper.writeValueAsString(response), currentUser.getId(), space.getId(), requestId.toString());
+                int updated = jdbcTemplate.update("""
+                        UPDATE ai_chat_turns SET status='COMPLETED', response_json=?, lease_expires_at=NULL
+                        WHERE user_id=? AND space_id=? AND request_id=? AND status='PROCESSING' AND attempt_id=?
+                        """, objectMapper.writeValueAsString(response), currentUser.getId(), space.getId(),
+                        requestId.toString(), attemptId.toString());
+                if (updated != 1) throw new AppException(ErrorCode.CHAT_REQUEST_PROCESSING);
             } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
                 throw new AppException(ErrorCode.AI_ENGINE_ERROR);
             }
@@ -270,16 +300,22 @@ public class ChatServiceImpl implements ChatService {
         return response;
     }
 
-    private void publishAiMessages(Long spaceId, ChatMessageResponse question, ChatMessageResponse answer) {
+    private void publishAiMessages(Long spaceId, java.util.UUID requestId, java.util.UUID attemptId,
+                                   ChatMessageResponse question, ChatMessageResponse answer) {
         var topic = "/topic/spaces/" + spaceId + "/messages";
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                log.info("chat.persisted request_id={} space_id={} attempt_id={} stage=database outcome=committed",
+                        requestId, spaceId, attemptId);
                 try {
                     messagingTemplate.convertAndSend(topic, question);
                     messagingTemplate.convertAndSend(topic, answer);
+                    log.info("chat.websocket request_id={} space_id={} attempt_id={} stage=websocket outcome=published",
+                            requestId, spaceId, attemptId);
                 } catch (org.springframework.messaging.MessagingException error) {
-                    log.warn("AI messages committed but realtime delivery failed for space {}", spaceId, error);
+                    log.warn("chat.websocket request_id={} space_id={} attempt_id={} stage=websocket outcome=error error_type={}",
+                            requestId, spaceId, attemptId, error.getClass().getSimpleName());
                 }
             }
         });

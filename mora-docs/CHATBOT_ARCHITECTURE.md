@@ -10,31 +10,20 @@ Giao diện gửi `POST /api/chat/space` cùng câu hỏi, lịch sử và mã t
 flowchart TD
     U["Câu hỏi gốc, lịch sử và danh mục tài liệu"] --> Q["Chuẩn hóa câu hỏi nối tiếp"] --> R{"Router lập kế hoạch"}
     R -->|GENERAL| G["Tạo câu trả lời bằng kiến thức chung"]
-    R -->|RAG| D{"Chọn cách lấy căn cứ"}
-
-    D -->|targeted| H["Tìm hybrid top-K trong scope"]
-    H -->|Không có kết quả| N["Báo thiếu căn cứ"]
-    D -->|overview| O["Đọc tài liệu theo thứ tự trang"]
-    D -->|page| P["Lấy trang hoặc khoảng trang được yêu cầu"]
-    O --> T
-    P --> T
-    T{"Phạm vi rõ?"}
-    T -->|Không| C["Yêu cầu làm rõ"]
-    T -->|Có| B["Lấy đầy đủ trang đã chọn theo thứ tự"]
-
-    H -->|Có kết quả hybrid| W{"Có ngữ cảnh?"}
+    R -->|CLARIFY| C["Yêu cầu làm rõ"]
+    R -->|TARGETED| H["Tìm hybrid top-K trong phạm vi"]
+    R -->|OVERVIEW hoặc PAGE_RANGE| B["Lấy đầy đủ các trang đã chọn theo thứ tự"]
+    H --> W{"Có ngữ cảnh?"}
     B --> W
     W -->|Không| N["Báo thiếu căn cứ"]
-    W -->|Có| S["Tổng hợp câu trả lời và trích dẫn<br/>từ câu hỏi gốc và ngữ cảnh"]
+    W -->|Có| S["Tổng hợp câu trả lời và trích dẫn từ câu hỏi gốc và ngữ cảnh"]
     S -->|Thiếu dữ kiện| N
-    S -->|Đủ dữ kiện, targeted| E{"Evaluator chấp nhận?"}
-    S -->|Đủ dữ kiện, overview hoặc page| V{"Mỗi tài liệu trong ngữ cảnh<br/>có trích dẫn hợp lệ?"}
-    V -->|Có| E
+    S -->|Đủ dữ kiện| V{"Citation hợp lệ và đủ nguồn theo kế hoạch?"}
+    V -->|Có| E{"Evaluator chấp nhận?"}
     V -->|Không| L{"Còn lượt tổng hợp lại?"}
-    E -->|Không| N
-    L -->|Có, thử lại một lần với cùng ngữ cảnh| S
+    L -->|Có, thử lại với cùng ngữ cảnh và lý do| S
     L -->|Không| N
-
+    E -->|Không| N
     E -->|Có| A["Trả lời kèm trích dẫn"]
     G --> J["Trả kết quả AI"]
     A --> J
@@ -47,7 +36,7 @@ Sau khi request kết thúc, giao diện tải lại lịch sử. Giao diện h�
 
 ### Tiến độ trong khung chat
 
-Frontend gửi `requestId` để ghép bong bóng tạm với lượt hỏi. Sau khi kiểm tra quyền và phạm vi, Spring thông báo bắt đầu cho các thành viên đang mở Space. Python báo các mốc thực tế qua callback nội bộ có xác thực. Lỗi gửi mốc được bỏ qua để lượt chat tiếp tục.
+Frontend gửi `requestId` để ghép bong bóng tạm với lượt hỏi. Sau khi kiểm tra quyền và phạm vi, Spring thông báo bắt đầu cho các thành viên đang mở Space. Python báo các mốc thực tế qua callback nội bộ có xác thực và gắn mã riêng của lần xử lý. Lỗi gửi mốc được bỏ qua để lượt chat tiếp tục.
 
 ```mermaid
 sequenceDiagram
@@ -68,7 +57,19 @@ sequenceDiagram
 
 Luồng tài liệu có thể báo tìm nguồn, soạn câu trả lời, kiểm tra căn cứ và soạn lại nếu cần. Luồng hỏi đáp chung đi thẳng đến bước soạn sau khi phân tích. Tiến độ được phát qua topic `/topic/spaces/{spaceId}/ai-progress`, còn văn bản cuối vẫn đi qua `/messages` sau khi lưu. Khi mất kết nối, người hỏi thấy trạng thái chờ chung và giao diện tải lại lịch sử sau khi HTTP kết thúc.
 
-Spring giữ các lượt đang chạy trong bộ nhớ của instance nhận câu hỏi. Mô hình triển khai hiện tại dùng một instance Spring để callback và broker WebSocket cùng thấy các lượt này.
+Spring theo dõi tiến độ theo người dùng, Space và `requestId` trong bộ nhớ của instance nhận câu hỏi. Trạng thái xử lý được lưu trong cơ sở dữ liệu. Lượt bị gián đoạn có thể được nhận lại sau thời hạn mặc định 900 giây, điều chỉnh bằng `AI_CHAT_TURN_LEASE_SECONDS`. Chỉ lần xử lý đang sở hữu lượt được ghi kết quả. Mô hình triển khai hiện tại dùng một instance Spring để callback và broker WebSocket cùng thấy các lượt này.
+
+### Theo dõi một lượt chat trên terminal
+
+Lấy `request_id` từ dòng `chat.received` ở Spring rồi tìm cùng giá trị trong terminal Python. Trường `pipeline` cho biết lượt chạy `metadata` hay `legacy`. Spring ghi kết quả kiểm quyền và phạm vi, thời gian gọi AI, commit và phát WebSocket. Python ghi chuẩn hóa, route, nguồn context, kiểm định, lần thử lại và kết quả cuối.
+
+Nếu đã lưu đầu ra của hai terminal vào file, có thể lọc bằng PowerShell.
+
+```powershell
+Select-String -Path .\spring.log, .\python.log -SimpleMatch 'request_id=<UUID>'
+```
+
+Để xem trước nội dung khi chạy local, đặt `CHAT_TRACE_INCLUDE_QUESTIONS=true` trong `mora-ai/.env` rồi khởi động lại Python. Tùy chọn này mặc định tắt và hiển thị tối đa 500 ký tự cho mỗi câu hỏi, câu chuẩn hóa và câu trả lời cuối. Log các bước luôn có ở mức INFO.
 
 ## 2. Chatbot tìm căn cứ trong tài liệu như thế nào?
 
@@ -84,11 +85,11 @@ Router chọn cách lấy ngữ cảnh theo yêu cầu. Câu hỏi tìm một ch
 
 Với yêu cầu “tóm tắt slide này”, Mora dùng tệp duy nhất đã chọn, tệp duy nhất được nêu tên trong phạm vi hợp lệ hoặc tệp duy nhất sẵn sàng. Khi có nhiều ứng viên, Mora hỏi chọn tệp. Với so sánh nhiều tệp, người dùng có thể chọn hoặc nêu tên từng tệp, hay yêu cầu rõ ràng đọc toàn bộ phạm vi.
 
-Theo giả định triển khai, Mora đưa đầy đủ các trang đã chọn vào bước tổng hợp theo thứ tự document/trang, không rút thành trích đoạn hay chia nhóm. Với các chế độ đọc trang và tổng quan, Mora kiểm tra trích dẫn trước khi đưa câu trả lời sang Evaluator.
+Theo giả định triển khai, Mora đưa đầy đủ các trang đã chọn vào bước tổng hợp theo thứ tự document/trang, không rút thành trích đoạn hay chia nhóm. Mora kiểm tra trích dẫn trước Evaluator ở cả ba chế độ dựa trên tài liệu. Với câu hỏi so sánh, trích dẫn phải bao phủ các tài liệu trong kế hoạch.
 
 #### Tìm chi tiết bằng hybrid top-K
 
-1. **Chuẩn bị truy vấn.** Khi có thể tìm trên chỉ mục và câu hỏi có dấu hiệu nối tiếp, Mora dùng tối đa 6 tin gần nhất, mỗi tin tối đa 1.000 ký tự, để bổ sung đối tượng được nhắc tới. Nếu tin cuối của người dùng lặp lại câu hỏi hiện tại, Mora loại tin lặp khỏi lịch sử dùng cho bước này. Khi thiếu lịch sử, tham chiếu mơ hồ, model lỗi, trả rỗng hoặc chạm timeout 2 giây, Mora dùng câu hỏi gốc. Mức sử dụng AI của bước này được ghi dưới tên `rag_query_rewrite`.
+1. **Chuẩn bị truy vấn.** Trước khi lập kế hoạch, Mora dùng bản tóm tắt hội thoại và tối đa 6 tin gần nhất, mỗi tin tối đa 1.000 ký tự, để làm rõ câu hỏi nối tiếp. Nếu tin cuối của người dùng lặp lại câu hỏi hiện tại, Mora loại tin lặp khỏi lịch sử dùng cho bước này. Khi thiếu ngữ cảnh hội thoại, model lỗi, trả rỗng hoặc chạm timeout 2 giây, Mora dùng câu hỏi gốc. Router có thể yêu cầu làm rõ tham chiếu mơ hồ. Nhật ký mặc định chỉ ghi trạng thái và lý do chuẩn hóa. `CHAT_TRACE_INCLUDE_QUESTIONS=true` cho phép xem trước câu hỏi gốc, câu đã chuẩn hóa và câu trả lời khi chẩn đoán. Mức sử dụng AI của bước này được ghi dưới tên `rag_query_rewrite`.
 2. **Tìm theo nghĩa và từ khóa.** Dense search, BM25 và bước xếp hạng lại dùng cùng một truy vấn. Kết quả tìm kiếm được giới hạn theo Space và danh sách tài liệu đã chọn.
 3. **Hợp nhất theo thứ hạng và xếp hạng lại.** Với cấu hình mặc định, mỗi cách tìm trả tối đa 20 ứng viên. Bước hợp nhất giữ tối đa 20 đoạn rồi chọn tối đa 5 đoạn để đưa vào ngữ cảnh. Khi bộ xếp hạng lại gặp lỗi, Mora dùng thứ tự sau khi hợp nhất.
 4. **Kết quả rỗng.** Nếu chỉ mục không trả đoạn nào, Mora trả thiếu căn cứ và không gọi tổng hợp hoặc Evaluator. Lỗi truy xuất được trả về dưới dạng lỗi API.

@@ -1,8 +1,6 @@
 package com.mora.backend.service;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.mora.backend.exception.AppException;
-import com.mora.backend.exception.ErrorCode;
 import com.mora.backend.model.entity.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,60 +19,67 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AiChatProgress {
     private static final Set<String> MODEL_STAGES = Set.of("retrieving", "writing", "checking", "rewriting");
     private final SimpMessagingTemplate messaging;
-    private final ConcurrentHashMap<UUID, ActiveChat> active = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Turn, ActiveChat> active = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Turn> callbacks = new ConcurrentHashMap<>();
 
-    public void start(UUID id, Long spaceId, String question, User user) {
-        var chat = new ActiveChat(spaceId);
-        if (active.putIfAbsent(id, chat) != null) {
-            throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
-        }
+    public void start(UUID attempt, UUID requestId, Long spaceId, String question, User user) {
+        var turn = new Turn(user.getId(), spaceId, requestId);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                active.computeIfPresent(id, (key, current) -> {
-                    publish(key, current, status == STATUS_COMMITTED ? "completed" : "failed", null, null);
+                callbacks.remove(attempt, turn);
+                active.computeIfPresent(turn, (key, current) -> {
+                    if (!current.attempt.equals(attempt)) return current;
+                    publish(turn, current, status == STATUS_COMMITTED ? "completed" : "failed", null, null);
                     return null;
                 });
             }
         });
-        active.computeIfPresent(id, (key, current) -> {
-            publish(key, current, "analyzing", question, user.getFullName());
-            return current;
-        });
-    }
-
-    public boolean report(UUID id, String stage) {
-        if (stage == null || !MODEL_STAGES.contains(stage)) return false;
-        update(id, stage);
-        return true;
-    }
-
-    public void saving(UUID id) {
-        update(id, "saving");
-    }
-
-    private void update(UUID id, String stage) {
-        active.computeIfPresent(id, (key, chat) -> {
-            publish(key, chat, stage, null, null);
+        callbacks.put(attempt, turn);
+        active.compute(turn, (key, previous) -> {
+            var chat = new ActiveChat(attempt, previous == null ? 0 : previous.sequence);
+            publish(turn, chat, "analyzing", question, user.getFullName());
             return chat;
         });
     }
 
-    private void publish(UUID id, ActiveChat chat, String stage, String question, String fullName) {
-        var event = new ProgressEvent(id, ++chat.sequence, stage, question, fullName);
+    public boolean report(UUID attempt, String stage) {
+        if (stage == null || !MODEL_STAGES.contains(stage)) return false;
+        update(attempt, stage);
+        return true;
+    }
+
+    public void saving(UUID attempt) {
+        update(attempt, "saving");
+    }
+
+    private void update(UUID attempt, String stage) {
+        var turn = callbacks.get(attempt);
+        if (turn == null) return;
+        active.computeIfPresent(turn, (key, chat) -> {
+            if (chat.attempt.equals(attempt)) publish(turn, chat, stage, null, null);
+            return chat;
+        });
+    }
+
+    private void publish(Turn turn, ActiveChat chat, String stage, String question, String fullName) {
+        var event = new ProgressEvent(turn.requestId(), ++chat.sequence, stage, question, fullName);
         try {
-            messaging.convertAndSend("/topic/spaces/" + chat.spaceId + "/ai-progress", event);
+            messaging.convertAndSend("/topic/spaces/" + turn.spaceId() + "/ai-progress", event);
         } catch (RuntimeException error) {
-            log.warn("Could not deliver AI progress for request {}", id, error);
+            log.warn("Could not deliver AI progress for request {}", turn.requestId(), error);
         }
     }
 
+    private record Turn(Long userId, Long spaceId, UUID requestId) {}
+
     private static final class ActiveChat {
-        private final Long spaceId;
+        private final UUID attempt;
         private int sequence;
 
-        private ActiveChat(Long spaceId) {
-            this.spaceId = spaceId;
+        private ActiveChat(UUID attempt, int sequence) {
+            this.attempt = attempt;
+            this.sequence = sequence;
         }
     }
 

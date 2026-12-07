@@ -42,20 +42,44 @@ class AiChatProgressTest {
     }
 
     @Test
+    void sameRequestIdInDifferentSpacesUsesIndependentCallbacks() {
+        var broker = mock(SimpMessagingTemplate.class);
+        var progress = new AiChatProgress(broker);
+        var requestId = UUID.randomUUID();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var user = User.builder().fullName("An").build();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            progress.start(first, requestId, 7L, "Question", user);
+            progress.start(second, requestId, 8L, "Question", user);
+            progress.report(first, "checking");
+            progress.report(second, "writing");
+            verify(broker).convertAndSend("/topic/spaces/7/ai-progress",
+                    new AiChatProgress.ProgressEvent(requestId, 2, "checking", null, null));
+            verify(broker).convertAndSend("/topic/spaces/8/ai-progress",
+                    new AiChatProgress.ProgressEvent(requestId, 2, "writing", null, null));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void restrictsCallbacksAndClearsProgressAfterRollback() {
         var broker = mock(SimpMessagingTemplate.class);
         var progress = new AiChatProgress(broker);
         var controller = new InternalChatProgressController(progress);
         ReflectionTestUtils.setField(controller, "internalKey", "test-key");
         var requestId = UUID.randomUUID();
-        var update = new InternalChatProgressController.Update(requestId, "checking");
+        var attemptId = UUID.randomUUID();
+        var update = new InternalChatProgressController.Update(attemptId, "checking");
         var topic = "/topic/spaces/7/ai-progress";
         TransactionSynchronizationManager.initSynchronization();
         try {
-            progress.start(requestId, 7L, "Why?", User.builder().fullName("An").build());
+            progress.start(attemptId, requestId, 7L, "Why?", User.builder().fullName("An").build());
             assertEquals(401, controller.update("wrong", update).getStatusCode().value());
             assertEquals(400, controller.update("test-key", new InternalChatProgressController.Update(
-                    requestId, "completed")).getStatusCode().value());
+                    attemptId, "completed")).getStatusCode().value());
             assertEquals(204, controller.update("test-key", update).getStatusCode().value());
             TransactionSynchronizationManager.getSynchronizations().forEach(
                     sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
