@@ -23,6 +23,7 @@ import java.util.List;
 public class ChatController {
 
     private final ChatService chatService;
+    private final com.mora.backend.service.ChatTurnService chatTurnService;
 
     @PostMapping("/space/message")
     @Operation(summary = "Gửi tin nhắn trao đổi giữa các thành viên trong nhóm (Không gọi AI)")
@@ -39,7 +40,7 @@ public class ChatController {
     @PostMapping("/space")
     @Operation(summary = "Hỏi đáp trên Không gian học tập sử dụng mô hình AI RAG (@AI Trigger hoặc phím tắt)")
     public ResponseEntity<ApiResponse<SpaceChatResponse>> chatWithSpace(@Valid @RequestBody SpaceChatRequest request) {
-        SpaceChatResponse response = chatService.chatWithSpace(request);
+        SpaceChatResponse response = chatTurnService.execute(request);
         return ResponseEntity.ok(
                 ApiResponse.<SpaceChatResponse>builder()
                         .message("Hỏi đáp trên không gian học tập thành công")

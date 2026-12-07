@@ -54,6 +54,7 @@ public class SecurityConfig {
                                 "/api/hello",
                                 "/api/internal/ai-settings/runtime",
                                 "/api/internal/chat-progress",
+                                "/api/internal/chat-pages",
                                 "/actuator/health/liveness",
                                 "/error"
                         ).permitAll()

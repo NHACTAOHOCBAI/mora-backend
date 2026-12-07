@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -43,6 +44,10 @@ public class ChatServiceImpl implements ChatService {
     private final com.mora.backend.service.ChatStateNotifier chatStateNotifier;
     private final com.mora.backend.service.AiChatProgress progress;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final com.mora.backend.service.ChatPageAccessToken chatPageAccessToken;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Value("${ai-service.chat-metadata-contract:false}")
+    private boolean metadataChatContract;
 
     private static final int SUMMARY_BATCH_INTERVAL = 6;
 
@@ -112,15 +117,13 @@ public class ChatServiceImpl implements ChatService {
         documents = documents.stream().filter(doc -> doc.getStatus() == DocumentStatus.READY).toList();
 
         List<AiServiceClient.PythonChatRequest.ContextItem> contextItems = new ArrayList<>();
-        for (Document doc : documents) {
+        // Kept behind a flag so a rollback restores the exact previous payload.
+        if (!metadataChatContract) for (Document doc : documents) {
             List<DocumentPage> pages = documentPageRepository.findByDocumentIdOrderByPageNumberAsc(doc.getId());
             for (DocumentPage page : pages) {
                 AiServiceClient.PythonChatRequest.ContextItem item = new AiServiceClient.PythonChatRequest.ContextItem();
-                item.pageNumber = page.getPageNumber();
-                item.text = page.getText();
-                item.documentId = doc.getId();
-                item.documentName = doc.getName();
-                contextItems.add(item);
+                item.pageNumber = page.getPageNumber(); item.text = page.getText();
+                item.documentId = doc.getId(); item.documentName = doc.getName(); contextItems.add(item);
             }
         }
 
@@ -165,7 +168,9 @@ public class ChatServiceImpl implements ChatService {
         // Gọi Python AI Service
         AiServiceClient.PythonChatRequest pythonRequest = new AiServiceClient.PythonChatRequest();
         pythonRequest.question = request.getQuestion();
-        pythonRequest.requestId = requestId;
+        // A request capability must always be bound to a concrete id, even for
+        // older clients which did not send one.
+        pythonRequest.requestId = requestId == null ? java.util.UUID.randomUUID() : requestId;
         pythonRequest.spaceId = space.getId();
         // Always constrain retrieval to existing, ready documents in this space.
         pythonRequest.documentIds = documents.stream().map(Document::getId).toList();
@@ -173,6 +178,13 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.documentNames = documents.stream().collect(
                 java.util.stream.Collectors.toMap(Document::getId, Document::getName));
         pythonRequest.context = contextItems;
+        pythonRequest.userId = currentUser.getId();
+        pythonRequest.useDocumentPageApi = metadataChatContract;
+        if (metadataChatContract) {
+            // requestId is part of the capability and prevents reuse across turns.
+            pythonRequest.pageAccessToken = chatPageAccessToken.issue(currentUser, space.getId(),
+                    pythonRequest.documentIds, pythonRequest.requestId);
+        }
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();
 
@@ -242,11 +254,20 @@ public class ChatServiceImpl implements ChatService {
                     .toList();
         }
 
-        return SpaceChatResponse.builder()
+        var response = SpaceChatResponse.builder()
                 .answerFound(pythonResponse.answerFound)
                 .answer(pythonResponse.answer)
                 .citations(responseCitations)
                 .build();
+        if (requestId != null) {
+            try {
+                jdbcTemplate.update("UPDATE ai_chat_turns SET status='COMPLETED', response_json=? WHERE user_id=? AND space_id=? AND request_id=? AND status='PROCESSING'",
+                        objectMapper.writeValueAsString(response), currentUser.getId(), space.getId(), requestId.toString());
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+            }
+        }
+        return response;
     }
 
     private void publishAiMessages(Long spaceId, ChatMessageResponse question, ChatMessageResponse answer) {

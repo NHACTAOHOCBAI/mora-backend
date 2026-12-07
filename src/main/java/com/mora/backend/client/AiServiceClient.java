@@ -51,6 +51,12 @@ public class AiServiceClient {
         public boolean documentScopeExplicit;
         @JsonProperty("document_names")
         public Map<Long, String> documentNames;
+        @JsonProperty("user_id")
+        public Long userId;
+        @JsonProperty("page_access_token")
+        public String pageAccessToken;
+        @JsonProperty("use_document_page_api")
+        public boolean useDocumentPageApi;
         public List<ContextItem> context;
         public List<HistoryItem> history;
         @JsonProperty("chat_summary")
@@ -86,11 +92,14 @@ public class AiServiceClient {
     public PythonChatResponse callChat(PythonChatRequest request) {
         String url = aiServiceUrl + "/api/chat";
         try {
-            PythonChatResponse response = restTemplate.postForObject(url, request, PythonChatResponse.class);
+            var headers = new org.springframework.http.HttpHeaders();
+            headers.set("X-AI-Service-Key", internalKey);
+            PythonChatResponse response = restTemplate.postForObject(url,
+                    new org.springframework.http.HttpEntity<>(request, headers), PythonChatResponse.class);
             if (response != null) usage.record(response.usage, request.spaceId, request.documentId);
             return response;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
-            log.error("Failed to call Python AI service /api/chat. Error response: {}", e.getResponseBodyAsString(), e);
+            log.error("Python AI service /api/chat returned HTTP {}", e.getStatusCode().value());
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
         } catch (Exception e) {
             log.error("Failed to call Python AI service /api/chat", e);
