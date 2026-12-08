@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -48,6 +49,10 @@ public class ChatServiceImpl implements ChatService {
     private final com.mora.backend.service.AiChatProgress progress;
     private final com.mora.backend.service.AiTraceStore traces;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final com.mora.backend.service.ChatPageAccessToken chatPageAccessToken;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Value("${ai-service.chat-metadata-contract:false}")
+    private boolean metadataChatContract;
 
     private static final int SUMMARY_BATCH_INTERVAL = 6;
 
@@ -88,6 +93,12 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional
     public SpaceChatResponse chatWithSpace(SpaceChatRequest request) {
+        return chatWithSpace(request, null);
+    }
+
+    @Override
+    @Transactional
+    public SpaceChatResponse chatWithSpace(SpaceChatRequest request, java.util.UUID attemptId) {
         User currentUser = userService.getCurrentUser();
 
         Space space = spaceRepository.findById(request.getSpaceId())
@@ -100,7 +111,9 @@ public class ChatServiceImpl implements ChatService {
         if (currentUser.getRole() != Role.ROLE_ADMIN && userRole == null) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
-        UUID requestId = request.getRequestId() == null ? UUID.randomUUID() : request.getRequestId();
+        String correlationId = org.slf4j.MDC.get("chat_request_id");
+        UUID requestId = request.getRequestId() != null ? request.getRequestId()
+                : correlationId != null ? UUID.fromString(correlationId) : UUID.randomUUID();
         var tracePhase = new AtomicReference<>("billing");
         var quotaExceeded = new AtomicBoolean();
         boolean traceEnabled = startTrace(requestId, space.getId(), currentUser.getId(), request.getQuestion(),
@@ -136,15 +149,13 @@ public class ChatServiceImpl implements ChatService {
         documents = documents.stream().filter(doc -> doc.getStatus() == DocumentStatus.READY).toList();
 
         List<AiServiceClient.PythonChatRequest.ContextItem> contextItems = new ArrayList<>();
-        for (Document doc : documents) {
+        // Kept behind a flag so a rollback restores the exact previous payload.
+        if (!metadataChatContract) for (Document doc : documents) {
             List<DocumentPage> pages = documentPageRepository.findByDocumentIdOrderByPageNumberAsc(doc.getId());
             for (DocumentPage page : pages) {
                 AiServiceClient.PythonChatRequest.ContextItem item = new AiServiceClient.PythonChatRequest.ContextItem();
-                item.pageNumber = page.getPageNumber();
-                item.text = page.getText();
-                item.documentId = doc.getId();
-                item.documentName = doc.getName();
-                contextItems.add(item);
+                item.pageNumber = page.getPageNumber(); item.text = page.getText();
+                item.documentId = doc.getId(); item.documentName = doc.getName(); contextItems.add(item);
             }
         }
 
@@ -171,8 +182,8 @@ public class ChatServiceImpl implements ChatService {
         }
 
         // Lưu câu hỏi của User (AI_QUERY)
-        if (request.getRequestId() != null) {
-            progress.start(requestId, space.getId(), request.getQuestion(), currentUser);
+        if (attemptId != null) {
+            progress.start(attemptId, requestId, space.getId(), request.getQuestion(), currentUser);
         }
         ChatMessage userMessage = ChatMessage.builder()
                 .sender("user")
@@ -183,13 +194,16 @@ public class ChatServiceImpl implements ChatService {
                 .selectedDocumentIds(docIdsJson)
                 .space(space)
                 .build();
-        userMessage = chatMessageRepository.save(userMessage);
-        touchActivity(space);
+        if (!metadataChatContract) {
+            userMessage = chatMessageRepository.save(userMessage);
+            touchActivity(space);
+        }
 
         // Gọi Python AI Service
         AiServiceClient.PythonChatRequest pythonRequest = new AiServiceClient.PythonChatRequest();
         pythonRequest.question = request.getQuestion();
-        pythonRequest.requestId = traceEnabled || request.getRequestId() != null ? requestId : null;
+        pythonRequest.requestId = requestId;
+        pythonRequest.progressId = attemptId;
         pythonRequest.traceEnabled = traceEnabled;
         pythonRequest.spaceId = space.getId();
         // Always constrain retrieval to existing, ready documents in this space.
@@ -198,6 +212,13 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.documentNames = documents.stream().collect(
                 java.util.stream.Collectors.toMap(Document::getId, Document::getName));
         pythonRequest.context = contextItems;
+        pythonRequest.userId = currentUser.getId();
+        pythonRequest.useDocumentPageApi = metadataChatContract;
+        if (metadataChatContract) {
+            // requestId is part of the capability and prevents reuse across turns.
+            pythonRequest.pageAccessToken = chatPageAccessToken.issue(currentUser, space.getId(),
+                    pythonRequest.documentIds, pythonRequest.requestId);
+        }
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();
 
@@ -209,11 +230,31 @@ public class ChatServiceImpl implements ChatService {
                 log.warn("Could not record AI trace dispatch {}", requestId, error);
             }
         }
-        AiServiceClient.PythonChatResponse pythonResponse = aiServiceClient.callChat(pythonRequest);
-        if (pythonResponse == null) throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+        log.info("chat.scope_checked request_id={} space_id={} stage=scope outcome=allowed ready_documents={}",
+                pythonRequest.requestId, space.getId(), documents.size());
+        log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=started pipeline={} payload_pages={}",
+                pythonRequest.requestId, space.getId(), attemptId,
+                metadataChatContract ? "metadata" : "legacy", contextItems.size());
+        long aiStarted = System.nanoTime();
+        AiServiceClient.PythonChatResponse pythonResponse;
+        try {
+            pythonResponse = aiServiceClient.callChat(pythonRequest);
+        } catch (RuntimeException error) {
+            log.warn("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=error elapsed_ms={}",
+                    pythonRequest.requestId, space.getId(), attemptId,
+                    java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - aiStarted));
+            throw error;
+        }
+        log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=returned answer_found={} elapsed_ms={}",
+                pythonRequest.requestId, space.getId(), attemptId, pythonResponse.answerFound,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - aiStarted));
         tracePhase.set("save");
         traceMilestone(traceEnabled, requestId, 403, "save", "running", null, java.util.Map.of());
-        if (request.getRequestId() != null) progress.saving(requestId);
+        if (attemptId != null) progress.saving(attemptId);
+        if (metadataChatContract) {
+            userMessage = chatMessageRepository.save(userMessage);
+            touchActivity(space);
+        }
 
 
         // Lưu phản hồi của Assistant
@@ -239,7 +280,7 @@ public class ChatServiceImpl implements ChatService {
         var answerMessage = mapToResponse(assistantMessage);
         questionMessage.setRequestId(requestId);
         answerMessage.setRequestId(requestId);
-        publishAiMessages(space.getId(), questionMessage, answerMessage, traceEnabled);
+        publishAiMessages(space.getId(), requestId, attemptId, questionMessage, answerMessage, traceEnabled);
 
         // Kích hoạt tóm tắt ngầm nếu đạt chu kỳ
         try {
@@ -285,29 +326,46 @@ public class ChatServiceImpl implements ChatService {
                     .toList();
         }
 
-        return SpaceChatResponse.builder()
+        var response = SpaceChatResponse.builder()
                 .answerFound(pythonResponse.answerFound)
                 .answer(pythonResponse.answer)
                 .citations(responseCitations)
                 .build();
+        if (attemptId != null) {
+            try {
+                int updated = jdbcTemplate.update("""
+                        UPDATE ai_chat_turns SET status='COMPLETED', response_json=?, lease_expires_at=NULL
+                        WHERE user_id=? AND space_id=? AND request_id=? AND status='PROCESSING' AND attempt_id=?
+                        """, objectMapper.writeValueAsString(response), currentUser.getId(), space.getId(),
+                        requestId.toString(), attemptId.toString());
+                if (updated != 1) throw new AppException(ErrorCode.CHAT_REQUEST_PROCESSING);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new AppException(ErrorCode.AI_ENGINE_ERROR);
+            }
+        }
+        return response;
     }
 
-    private void publishAiMessages(Long spaceId, ChatMessageResponse question, ChatMessageResponse answer,
-                                   boolean traceEnabled) {
+    private void publishAiMessages(Long spaceId, java.util.UUID requestId, java.util.UUID attemptId,
+                                   ChatMessageResponse question, ChatMessageResponse answer, boolean traceEnabled) {
         var topic = "/topic/spaces/" + spaceId + "/messages";
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                UUID requestId = answer.getRequestId();
+                log.info("chat.persisted request_id={} space_id={} attempt_id={} stage=database outcome=committed",
+                        requestId, spaceId, attemptId);
                 traceMilestone(traceEnabled, requestId, 406, "save", "done", "publish", java.util.Map.of());
                 try {
                     messagingTemplate.convertAndSend(topic, question);
                     messagingTemplate.convertAndSend(topic, answer);
                     traceMilestone(traceEnabled, requestId, 407, "publish", "done", "result", java.util.Map.of());
+                    log.info("chat.websocket request_id={} space_id={} attempt_id={} stage=websocket outcome=published",
+                            requestId, spaceId, attemptId);
                 } catch (org.springframework.messaging.MessagingException error) {
                     traceMilestone(traceEnabled, requestId, 407, "publish", "recovered", "result",
                             java.util.Map.of("errorType", error.getClass().getSimpleName(), "reason", "history_still_available"));
-                    log.warn("AI messages committed but realtime delivery failed for space {}", spaceId, error);
+                    log.warn("chat.websocket request_id={} space_id={} attempt_id={} stage=websocket outcome=error error_type={}",
+                            requestId, spaceId, attemptId, error.getClass().getSimpleName());
                 }
             }
         });

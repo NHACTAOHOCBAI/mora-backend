@@ -5,6 +5,8 @@ import lombok.Getter;
 
 @Getter
 public enum ErrorCode {
+    CHAT_REQUEST_CONFLICT(1047, "Request ID đã được dùng với nội dung khác", HttpStatus.CONFLICT),
+    CHAT_REQUEST_PROCESSING(1048, "Lượt hỏi đang được xử lý", HttpStatus.CONFLICT),
     MESSAGE_NOT_FOUND(1035, "Không tìm thấy tin nhắn trong không gian này", HttpStatus.NOT_FOUND),
     RESET_LINK_INVALID(1040, "Liên kết khôi phục không hợp lệ, đã hết hạn hoặc đã được sử dụng. Vui lòng yêu cầu liên kết mới.", HttpStatus.BAD_REQUEST),
     RECOVERY_RATE_LIMITED(1041, "Bạn đã yêu cầu quá nhanh. Vui lòng chờ ít nhất 60 giây hoặc thử lại sau.", HttpStatus.TOO_MANY_REQUESTS),

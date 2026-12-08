@@ -1,4 +1,15 @@
 -- Schema DDL for MORA Backend
+CREATE TABLE IF NOT EXISTS ai_chat_turns (
+    user_id BIGINT NOT NULL,
+    space_id BIGINT NOT NULL,
+    request_id VARCHAR(36) NOT NULL,
+    content_hash VARCHAR(64) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    response_json TEXT,
+    PRIMARY KEY (user_id, space_id, request_id)
+);
+ALTER TABLE ai_chat_turns ADD COLUMN IF NOT EXISTS attempt_id VARCHAR(36);
+ALTER TABLE ai_chat_turns ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMP WITH TIME ZONE;
 CREATE TABLE IF NOT EXISTS users (
     id BIGSERIAL PRIMARY KEY,
     password VARCHAR(100) NOT NULL,

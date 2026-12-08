@@ -43,6 +43,8 @@ public class AiServiceClient {
         public String question;
         @JsonProperty("request_id")
         public java.util.UUID requestId;
+        @JsonProperty("progress_id")
+        public java.util.UUID progressId;
         @JsonProperty("space_id")
         public Long spaceId;
         @JsonProperty("document_id")
@@ -55,6 +57,12 @@ public class AiServiceClient {
         public boolean traceEnabled;
         @JsonProperty("document_names")
         public Map<Long, String> documentNames;
+        @JsonProperty("user_id")
+        public Long userId;
+        @JsonProperty("page_access_token")
+        public String pageAccessToken;
+        @JsonProperty("use_document_page_api")
+        public boolean useDocumentPageApi;
         public List<ContextItem> context;
         public List<HistoryItem> history;
         @JsonProperty("chat_summary")
@@ -91,7 +99,7 @@ public class AiServiceClient {
         String url = aiServiceUrl + "/api/chat";
         try {
             Object body = request;
-            if (request.traceEnabled && internalKey != null && !internalKey.isBlank()) {
+            if (internalKey != null && !internalKey.isBlank()) {
                 var headers = new org.springframework.http.HttpHeaders();
                 headers.set("X-AI-Service-Key", internalKey.trim());
                 body = new org.springframework.http.HttpEntity<>(request, headers);
@@ -110,10 +118,12 @@ public class AiServiceClient {
             }
             return response;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
-            log.error("Failed to call Python AI service /api/chat. Error response: {}", e.getResponseBodyAsString(), e);
+            log.error("chat.ai_http request_id={} space_id={} stage=ai outcome=error http_status={}",
+                    request.requestId, request.spaceId, e.getStatusCode().value());
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
         } catch (Exception e) {
-            log.error("Failed to call Python AI service /api/chat", e);
+            log.error("chat.ai_http request_id={} space_id={} stage=ai outcome=error error_type={}",
+                    request.requestId, request.spaceId, e.getClass().getSimpleName());
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
         }
     }

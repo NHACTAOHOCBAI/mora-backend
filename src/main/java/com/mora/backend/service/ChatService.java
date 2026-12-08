@@ -24,6 +24,8 @@ public interface ChatService {
      */
     SpaceChatResponse chatWithSpace(SpaceChatRequest request);
 
+    SpaceChatResponse chatWithSpace(SpaceChatRequest request, java.util.UUID attemptId);
+
     /**
      * Lấy toàn bộ lịch sử cuộc trò chuyện (cả tin nhắn nhóm và phản hồi AI) của một Không gian học tập.
      *

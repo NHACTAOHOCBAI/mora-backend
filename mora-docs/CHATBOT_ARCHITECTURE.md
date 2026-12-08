@@ -4,7 +4,18 @@ Mora trả lời trong Space bằng kiến thức chung hoặc dựa trên tài 
 
 ## 1. Một lượt hỏi đi qua hệ thống như thế nào?
 
-Giao diện gửi `POST /api/chat/space` cùng câu hỏi, lịch sử và mã tài liệu đã chọn. Spring kiểm tra quyền, xác định tài liệu sẵn sàng trong Space rồi gọi `POST /api/chat` ở dịch vụ Python. Khi người học không chọn tài liệu cụ thể, Spring dùng toàn bộ tài liệu sẵn sàng trong Space.
+Giao diện gửi `POST /api/chat/space` cùng câu hỏi, lịch sử và mã tài liệu đã chọn. Spring kiểm tra quyền, xác định tài liệu `READY` trong Space rồi gọi `POST /api/chat` ở dịch vụ Python.
+
+| `AI_CHAT_METADATA_CONTRACT` | Pipeline | Dữ liệu tài liệu Spring gửi |
+| --- | --- | --- |
+| `true` | `metadata`. Python xác thực kế hoạch trước khi truy xuất. `TARGETED` dùng hybrid search, còn `OVERVIEW` và `PAGE_RANGE` lấy trang theo nhu cầu. | Danh mục tài liệu, phạm vi được phép và token ngắn hạn. |
+| `false` hoặc không đặt biến (mặc định) | `legacy`. Python có thể dùng nội dung trang đã nhận làm nguồn dự phòng khi hybrid search rỗng hoặc retrieval bị tắt. | Danh mục và toàn bộ nội dung trang của các tài liệu `READY` trong phạm vi. |
+
+Đặt biến trong `mora-backend/.env` rồi khởi động lại Spring để áp dụng. Với pipeline `metadata`, khi chỉ mục đang tắt hoặc tìm kiếm hybrid trả rỗng, bộ lập kế hoạch có thể tìm từ khóa trên các trang được phép đọc. Lỗi gọi retrieval hoặc API đọc trang dẫn tới lỗi xử lý.
+
+Khi cần đọc trang, Python gọi `POST /api/internal/chat-pages`. Endpoint xác thực service key và token gắn với lượt hỏi, rồi kiểm tra lại quyền người dùng, phạm vi Space, mã tài liệu và trạng thái `READY`. Token mặc định hết hạn sau 10 phút.
+
+Sơ đồ dưới đây mô tả pipeline `metadata`.
 
 ```mermaid
 flowchart TD
@@ -21,23 +32,33 @@ flowchart TD
     W -->|Có ngữ cảnh| S["Tổng hợp câu trả lời và trích dẫn"]
     W -->|Rỗng| N["Báo thiếu căn cứ"]
     S -->|Thiếu dữ kiện| N
-    S -->|Đủ dữ kiện| E["Evaluator đối chiếu câu trả lời với ngữ cảnh"]
-    E -->|Đạt| A["Câu trả lời và trích dẫn"]
-    E -->|Chưa đạt và còn lượt thử| S
-    E -->|Hết lượt thử| N
-    G --> P["Lưu câu hỏi và phản hồi"]
-    A --> P
-    N --> P
-    Q --> P
-    P --> J["Trả JSON cho người hỏi"]
-    P --> M["Phát các tin đã lưu qua topic /messages"]
+    S -->|Đủ dữ kiện| V{"Định dạng và trích dẫn hợp lệ?"}
+    V -->|Có| E{"Evaluator chấp nhận?"}
+    V -->|Không| L{"Còn lượt tổng hợp lại?"}
+    L -->|Có, thử lại với cùng ngữ cảnh và lý do| S
+    L -->|Không| N
+    E -->|Không| L
+    E -->|Có| A["Trả lời kèm trích dẫn"]
+    G --> J["Trả kết quả AI"]
+    A --> J
+    Q --> J
+    N --> J
+    J --> K["Spring lưu câu hỏi và câu trả lời"]
+    K -->|Sau commit| M["Phát WebSocket"]
+    K -->|Sau commit| F["Trả kết quả HTTP"]
+    R -.->|Lỗi định tuyến| X["Trả lỗi xử lý"]
+    H -.->|Lỗi truy xuất| X
+    T -.->|Lỗi lấy trang| X
+    G -.->|Lỗi tạo câu trả lời| X
+    S -.->|Lỗi tổng hợp| X
+    E -.->|Lỗi evaluator| X
 ```
 
 Sau khi request kết thúc, giao diện tải lại lịch sử. Giao diện hợp nhất các tin từ lịch sử và WebSocket theo ID. Hệ thống vẫn có thể hiển thị câu trả lời đã lưu khi người hỏi mất kết nối WebSocket. [API Spring](../src/main/java/com/mora/backend/controller/ChatController.java) · [API Python](../../mora-ai/app/api/v1/endpoints/chat.py)
 
 ### Tiến độ trong khung chat
 
-Frontend gửi `requestId` để ghép bong bóng tạm với lượt hỏi. Sau khi kiểm tra quyền và phạm vi, Spring thông báo bắt đầu cho các thành viên đang mở Space. Python báo các mốc thực tế qua callback nội bộ có xác thực. Lỗi gửi mốc được bỏ qua để lượt chat tiếp tục.
+Sơ đồ tuần tự mô tả lượt mới qua pipeline `metadata`. Frontend gửi `requestId` để ghép bong bóng tạm với lượt hỏi. Sau khi kiểm tra quyền và phạm vi, Spring thông báo bắt đầu cho các thành viên đang mở Space. Python báo các mốc thực tế qua callback nội bộ có xác thực và gắn mã riêng của lần xử lý. Lỗi gửi mốc được bỏ qua để lượt chat tiếp tục.
 
 ```mermaid
 sequenceDiagram
@@ -45,20 +66,63 @@ sequenceDiagram
     participant S as Spring
     participant A as Dịch vụ AI
     F->>S: POST câu hỏi và requestId
-    S-->>F: WebSocket bắt đầu và hiển thị bong bóng Mora
-    S->>A: POST yêu cầu xử lý
-    loop Mỗi bước thực sự chạy
-        A->>S: Callback với mã bước
+    S->>S: Kiểm tra quyền và phạm vi tài liệu READY
+    opt Lượt mới có mã theo dõi tiến độ
+        S-->>F: WebSocket analyzing
+    end
+    S->>A: POST metadata và phạm vi được phép
+    opt Có mã tiến độ và kế hoạch truy xuất
+        A->>S: Callback retrieving
         S-->>F: WebSocket cập nhật tiến độ
     end
-    A-->>S: JSON với câu trả lời và trích dẫn
-    S-->>F: WebSocket hoàn tất và tin nhắn đã lưu
-    S-->>F: JSON hoàn chỉnh cho người hỏi
+    opt OVERVIEW hoặc PAGE_RANGE có tài liệu hợp lệ
+        A->>S: POST /api/internal/chat-pages kèm token
+        S-->>A: Kết quả lấy trang sau khi kiểm tra quyền
+    end
+    opt Có mã tiến độ và chạy bước tạo hoặc kiểm định
+        A->>S: Callback writing, checking hoặc rewriting khi tương ứng
+        S-->>F: WebSocket cập nhật tiến độ
+    end
+    alt Python trả kết quả
+        A-->>S: JSON với kết quả chat
+        S->>S: Lưu câu hỏi và câu trả lời, rồi commit
+        S-->>F: WebSocket tin nhắn đã lưu
+        opt Có mã theo dõi tiến độ
+            S-->>F: WebSocket completed
+        end
+        S-->>F: Kết quả HTTP
+    else Python trả lỗi xử lý
+        A-->>S: Lỗi dịch vụ
+        S->>S: Rollback
+        opt Có mã theo dõi tiến độ
+            S-->>F: WebSocket failed
+        end
+        S-->>F: Lỗi HTTP
+    end
 ```
 
 Luồng tài liệu có thể báo tìm nguồn, soạn câu trả lời, kiểm tra căn cứ và soạn lại nếu cần. Luồng hỏi đáp chung đi thẳng đến bước soạn sau khi phân tích. Tiến độ được phát qua topic `/topic/spaces/{spaceId}/ai-progress`, còn văn bản cuối vẫn đi qua `/messages` sau khi lưu. Khi mất kết nối, người hỏi thấy trạng thái chờ chung và giao diện tải lại lịch sử sau khi HTTP kết thúc.
 
-Spring giữ các lượt đang chạy trong bộ nhớ của instance nhận câu hỏi. Mô hình triển khai hiện tại dùng một instance Spring để callback và broker WebSocket cùng thấy các lượt này.
+Spring theo dõi tiến độ theo người dùng, Space và `requestId` trong bộ nhớ của instance nhận câu hỏi. Với lượt có `requestId` do client gửi, Spring lưu trạng thái theo người dùng, Space và ID đó. Cùng ID và nội dung có thể nhận kết quả cũ hoặc trạng thái đang xử lý. Cùng ID nhưng nội dung khác trả lỗi xung đột. Lượt bị gián đoạn có thể được nhận lại sau thời hạn mặc định 900 giây, điều chỉnh bằng `AI_CHAT_TURN_LEASE_SECONDS`. Chỉ lần xử lý đang sở hữu lượt được ghi kết quả. Mô hình triển khai hiện tại dùng một instance Spring để callback và broker WebSocket cùng thấy các lượt này.
+
+### Theo dõi một lượt chat trên terminal
+
+Lấy `request_id` từ dòng `chat.received` ở Spring rồi tìm cùng giá trị trong terminal Python. Khi client bỏ qua ID, Spring sinh ID để ghép log giữa hai dịch vụ. Dùng `attempt_id` khi có để phân biệt các lần xử lý của cùng một lượt.
+
+| Sự kiện | Cách đọc |
+| --- | --- |
+| Spring `chat.ai_call` | `pipeline=metadata` hoặc `pipeline=legacy` cho biết luồng thực tế. `payload_pages` là số trang gửi trong request chat. `elapsed_ms` ở dòng kết thúc là thời gian gọi AI. |
+| Python `chat.query_rewrite`, `chat.routed`, `chat.context` | Cho biết kết quả chuẩn hóa, chế độ Router chọn và loại ngữ cảnh thực sự lấy được. `NO_RETRIEVAL_RESULT` là lượt tìm thành công và trả về rỗng. |
+| Python `chat.validated`, `chat.evaluated`, `chat.retry`, `chat.completed` | Cho biết kết quả kiểm định, lý do thử lại và kết quả cuối. Các sự kiện chỉ xuất hiện khi nhánh tương ứng chạy. |
+| Spring `chat.persisted`, `chat.websocket`, `chat.replayed` | Lần lượt xác nhận commit, kết quả phát WebSocket hoặc việc trả lại kết quả đã lưu cho lượt trùng. |
+
+Nếu đã lưu đầu ra của hai terminal vào file, có thể lọc bằng PowerShell.
+
+```powershell
+Select-String -Path .\spring.log, .\python.log -SimpleMatch 'request_id=<UUID>'
+```
+
+Để xem trước nội dung khi chạy local, đặt `CHAT_TRACE_INCLUDE_QUESTIONS=true` trong `mora-ai/.env` rồi khởi động lại Python. Tùy chọn này mặc định tắt và hiển thị tối đa 500 ký tự cho mỗi câu hỏi, câu chuẩn hóa và câu trả lời cuối. Log các bước luôn có ở mức INFO.
 
 ## 2. Chatbot tìm căn cứ trong tài liệu như thế nào?
 
@@ -68,7 +132,7 @@ Với PDF tải mới, dịch vụ AI render lần lượt từng trang thành �
 
 Mora lưu nội dung trích xuất theo trang. Khi lập chỉ mục, hệ thống chia nội dung theo cấu trúc tài liệu, giữ tên tài liệu, số trang và đường dẫn đề mục nếu có. Thông tin này giúp chọn đoạn liên quan và gắn trích dẫn về đúng nguồn. [Lập chỉ mục](../../mora-ai/app/api/v1/endpoints/index.py) · [Chia đoạn](../../mora-ai/app/services/chunking_service.py)
 
-### Chọn đoạn cho câu hỏi hiện tại
+### Chọn ngữ cảnh trong pipeline metadata
 
 Router lập kế hoạch tìm căn cứ trong cùng lượt phân loại. Kế hoạch dùng hai thao tác. Tìm theo truy vấn lấy các đoạn liên quan bằng hybrid top-K. Đọc theo phạm vi dùng tài liệu, khoảng trang hoặc đề mục Markdown theo thứ tự. Mỗi lượt có tối đa hai vòng, mỗi vòng tối đa bốn thao tác. Vòng hai có thể dùng căn cứ từ vòng một để xác định tên các mục cần tìm tiếp. Khi kế hoạch không hợp lệ, Mora dùng chế độ truy xuất theo phạm vi mà router đã xác định.
 
@@ -85,9 +149,9 @@ Mora có thể đưa trực tiếp các trang vào bước tổng hợp khi ph�
 
 [Điều phối retrieval](../../mora-ai/app/services/chat_service.py) · [Hybrid search và xếp hạng](../../mora-ai/app/services/retrieval_service.py)
 
-## 3. Câu trả lời và trích dẫn được xử lý thế nào?
+## 3. Pipeline metadata xử lý câu trả lời và trích dẫn thế nào?
 
-Router đọc câu hỏi gốc, tối đa 12 tin nhắn cuối và bản tóm tắt nếu có. RAG là nhánh mặc định cho câu hỏi học thuật, câu hỏi nối tiếp về tài liệu và lượt có ý định chưa rõ. Router chỉ cho phép hỏi đáp chung khi xác định lượt hỏi không cần căn cứ tài liệu và có một trong ba lý do hợp lệ gồm giao tiếp xã giao, tác vụ độc lập ngoài phạm vi học tập hoặc yêu cầu rõ ràng dùng kiến thức chung. Nếu kết quả định tuyến thiếu lý do hợp lệ hoặc đồng thời báo cần căn cứ tài liệu, Mora chọn RAG.
+Router đọc câu hỏi gốc, tối đa 12 tin nhắn cuối và bản tóm tắt nếu có. Router có thể làm rõ truy vấn trong cùng lượt lập kế hoạch. RAG là nhánh mặc định cho câu hỏi học thuật, câu hỏi nối tiếp về tài liệu và lượt có ý định chưa rõ. Router chỉ cho phép hỏi đáp chung khi xác định lượt hỏi không cần căn cứ tài liệu và có một trong ba lý do hợp lệ gồm giao tiếp xã giao, tác vụ độc lập ngoài phạm vi học tập hoặc yêu cầu rõ ràng dùng kiến thức chung. Nếu kết quả định tuyến thiếu lý do hợp lệ hoặc đồng thời báo cần căn cứ tài liệu, Mora chọn RAG.
 
 Trong nhánh RAG, bước tổng hợp nhận câu hỏi gốc, lịch sử, bản tóm tắt và ngữ cảnh theo từng việc tìm. Nếu căn cứ chỉ đủ cho một phần, Mora có thể trả lời phần đó và nêu dữ kiện còn thiếu. Mọi câu trả lời RAG đều qua bước xác minh đoạn trích và trang nguồn, rồi cần Evaluator xác nhận câu trả lời bám nguồn. Khi chưa đạt, Mora thử tổng hợp lại một lần với cùng ngữ cảnh. Các trích dẫn cuối cùng được gom theo tài liệu và trang.
 
@@ -95,9 +159,10 @@ Trong nhánh RAG, bước tổng hợp nhận câu hỏi gốc, lịch sử, b�
 | --- | --- |
 | Hỏi đáp chung hoặc RAG đạt kiểm định | HTTP 200 với `answerFound=true`, văn bản và danh sách trích dẫn nếu có |
 | Thiếu ngữ cảnh, bước tổng hợp báo thiếu dữ kiện hoặc cả hai lượt trượt kiểm định | HTTP 200 với `answerFound=false`, thông báo thiếu căn cứ và danh sách trích dẫn rỗng |
+| Phạm vi tài liệu hoặc tham chiếu cần làm rõ (`CLARIFY`) | HTTP 200 với `answerFound=false`, lời nhắc làm rõ và danh sách trích dẫn rỗng |
 | Lỗi truy xuất, model hoặc Evaluator trong lượt chat | Lỗi API và giao diện hiển thị thông báo lỗi |
 
-Spring trả `answerFound`, `answer` và `citations` trong `result`. Phản hồi Python còn có `usage` để Spring ghi mức sử dụng AI. Mỗi trích dẫn có số trang, đoạn trích và có thể có mã hoặc tên tài liệu. Trace benchmark ghi lý do thiếu căn cứ trong `insufficientReason`. Nếu bộ đánh giá gặp lỗi trong benchmark, trace đánh dấu lỗi kiểm định và giữ bản tổng hợp để phân tích. [Tổng hợp và kiểm định](../../mora-ai/app/services/chat_service.py) · [Kiểu dữ liệu](../../mora-ai/app/schemas/chat.py)
+Spring trả `answerFound`, `answer` và `citations` trong `result`. Phản hồi Python còn có `usage` để Spring ghi mức sử dụng AI. Mỗi trích dẫn có số trang, đoạn trích và có thể có mã hoặc tên tài liệu. Benchmark hiện chạy pipeline `legacy` với context trang, độc lập với cờ chat của Spring. [Tổng hợp và kiểm định](../../mora-ai/app/services/chat_service.py) · [Kiểu dữ liệu](../../mora-ai/app/schemas/chat.py)
 
 ## 4. Ví dụ minh họa
 
