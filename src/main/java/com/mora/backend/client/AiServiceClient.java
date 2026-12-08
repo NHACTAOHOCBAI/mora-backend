@@ -2,11 +2,11 @@ package com.mora.backend.client;
 
 import com.mora.backend.exception.AppException;
 import com.mora.backend.exception.ErrorCode;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -18,18 +18,28 @@ import com.mora.backend.model.entity.DocumentPage;
 
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class AiServiceClient {
 
     private final AiUsageService usage;
     private final AiTraceStore traces;
 
-    private final RestTemplate restTemplate = createRestTemplate();
+    private final RestTemplate restTemplate = createRestTemplate(Duration.ofMinutes(10));
+    private final RestTemplate pdfParseRestTemplate;
 
-    private static RestTemplate createRestTemplate() {
+    public AiServiceClient(AiUsageService usage, AiTraceStore traces,
+                           @Value("${ai-service.pdf-parse-read-timeout-seconds}") long pdfParseReadTimeoutSeconds) {
+        if (pdfParseReadTimeoutSeconds <= 0) {
+            throw new IllegalArgumentException("AI_PDF_PARSE_READ_TIMEOUT_SECONDS must be positive");
+        }
+        this.usage = usage;
+        this.traces = traces;
+        this.pdfParseRestTemplate = createRestTemplate(Duration.ofSeconds(pdfParseReadTimeoutSeconds));
+    }
+
+    private static RestTemplate createRestTemplate(Duration readTimeout) {
         var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(10000);
-        factory.setReadTimeout(600000);
+        factory.setReadTimeout(readTimeout);
         return new RestTemplate(factory);
     }
 
@@ -208,7 +218,7 @@ public class AiServiceClient {
                 new org.springframework.http.HttpEntity<>(body, headers);
 
         try {
-            PythonParseResponse response = restTemplate.postForObject(url, requestEntity, PythonParseResponse.class);
+            PythonParseResponse response = pdfParseRestTemplate.postForObject(url, requestEntity, PythonParseResponse.class);
             if (response != null && "success".equalsIgnoreCase(response.status)
                     && response.pages != null && !response.pages.isEmpty()) {
                 int expectedPage = 1;
