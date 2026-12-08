@@ -17,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -39,7 +38,6 @@ public class ChatServiceImpl implements ChatService {
     private final SpaceMemberRepository spaceMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final DocumentRepository documentRepository;
-    private final DocumentPageRepository documentPageRepository;
     private final AiServiceClient aiServiceClient;
     private final ChatSummaryHelper chatSummaryHelper;
     private final UserService userService;
@@ -51,8 +49,6 @@ public class ChatServiceImpl implements ChatService {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final com.mora.backend.service.ChatPageAccessToken chatPageAccessToken;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
-    @Value("${ai-service.chat-metadata-contract:false}")
-    private boolean metadataChatContract;
 
     private static final int SUMMARY_BATCH_INTERVAL = 6;
 
@@ -148,17 +144,6 @@ public class ChatServiceImpl implements ChatService {
         }
         documents = documents.stream().filter(doc -> doc.getStatus() == DocumentStatus.READY).toList();
 
-        List<AiServiceClient.PythonChatRequest.ContextItem> contextItems = new ArrayList<>();
-        // Kept behind a flag so a rollback restores the exact previous payload.
-        if (!metadataChatContract) for (Document doc : documents) {
-            List<DocumentPage> pages = documentPageRepository.findByDocumentIdOrderByPageNumberAsc(doc.getId());
-            for (DocumentPage page : pages) {
-                AiServiceClient.PythonChatRequest.ContextItem item = new AiServiceClient.PythonChatRequest.ContextItem();
-                item.pageNumber = page.getPageNumber(); item.text = page.getText();
-                item.documentId = doc.getId(); item.documentName = doc.getName(); contextItems.add(item);
-            }
-        }
-
         // Lịch sử hội thoại
         List<AiServiceClient.PythonChatRequest.HistoryItem> historyItems = new ArrayList<>();
         if (request.getHistory() != null) {
@@ -194,10 +179,6 @@ public class ChatServiceImpl implements ChatService {
                 .selectedDocumentIds(docIdsJson)
                 .space(space)
                 .build();
-        if (!metadataChatContract) {
-            userMessage = chatMessageRepository.save(userMessage);
-            touchActivity(space);
-        }
 
         // Gọi Python AI Service
         AiServiceClient.PythonChatRequest pythonRequest = new AiServiceClient.PythonChatRequest();
@@ -211,30 +192,25 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.documentScopeExplicit = documentScopeExplicit;
         pythonRequest.documentNames = documents.stream().collect(
                 java.util.stream.Collectors.toMap(Document::getId, Document::getName));
-        pythonRequest.context = contextItems;
         pythonRequest.userId = currentUser.getId();
-        pythonRequest.useDocumentPageApi = metadataChatContract;
-        if (metadataChatContract) {
-            // requestId is part of the capability and prevents reuse across turns.
-            pythonRequest.pageAccessToken = chatPageAccessToken.issue(currentUser, space.getId(),
-                    pythonRequest.documentIds, pythonRequest.requestId);
-        }
+        // Bind page access to this turn.
+        pythonRequest.pageAccessToken = chatPageAccessToken.issue(currentUser, space.getId(),
+                pythonRequest.documentIds, pythonRequest.requestId);
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();
 
         tracePhase.set("dispatch");
         if (traceEnabled) {
             try {
-                traces.dispatch(requestId, pythonRequest.documentIds, contextItems.size());
+                traces.dispatch(requestId, pythonRequest.documentIds);
             } catch (RuntimeException error) {
                 log.warn("Could not record AI trace dispatch {}", requestId, error);
             }
         }
         log.info("chat.scope_checked request_id={} space_id={} stage=scope outcome=allowed ready_documents={}",
                 pythonRequest.requestId, space.getId(), documents.size());
-        log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=started pipeline={} payload_pages={}",
-                pythonRequest.requestId, space.getId(), attemptId,
-                metadataChatContract ? "metadata" : "legacy", contextItems.size());
+        log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=started pipeline=metadata",
+                pythonRequest.requestId, space.getId(), attemptId);
         long aiStarted = System.nanoTime();
         AiServiceClient.PythonChatResponse pythonResponse;
         try {
@@ -251,10 +227,8 @@ public class ChatServiceImpl implements ChatService {
         tracePhase.set("save");
         traceMilestone(traceEnabled, requestId, 403, "save", "running", null, java.util.Map.of());
         if (attemptId != null) progress.saving(attemptId);
-        if (metadataChatContract) {
-            userMessage = chatMessageRepository.save(userMessage);
-            touchActivity(space);
-        }
+        userMessage = chatMessageRepository.save(userMessage);
+        touchActivity(space);
 
 
         // Lưu phản hồi của Assistant

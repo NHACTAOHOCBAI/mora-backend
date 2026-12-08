@@ -6,12 +6,7 @@ Mora trả lời trong Space bằng kiến thức chung hoặc dựa trên tài 
 
 Giao diện gửi `POST /api/chat/space` cùng câu hỏi, lịch sử và mã tài liệu đã chọn. Spring kiểm tra quyền, xác định tài liệu `READY` trong Space rồi gọi `POST /api/chat` ở dịch vụ Python.
 
-| `AI_CHAT_METADATA_CONTRACT` | Pipeline | Dữ liệu tài liệu Spring gửi |
-| --- | --- | --- |
-| `true` | `metadata`. Python xác thực kế hoạch trước khi truy xuất. `TARGETED` dùng hybrid search, còn `OVERVIEW` và `PAGE_RANGE` lấy trang theo nhu cầu. | Danh mục tài liệu, phạm vi được phép và token ngắn hạn. |
-| `false` hoặc không đặt biến (mặc định) | `legacy`. Python có thể dùng nội dung trang đã nhận làm nguồn dự phòng khi hybrid search rỗng hoặc retrieval bị tắt. | Danh mục và toàn bộ nội dung trang của các tài liệu `READY` trong phạm vi. |
-
-Đặt biến trong `mora-backend/.env` rồi khởi động lại Spring để áp dụng. Với pipeline `metadata`, khi chỉ mục đang tắt hoặc tìm kiếm hybrid trả rỗng, bộ lập kế hoạch có thể tìm từ khóa trên các trang được phép đọc. Lỗi gọi retrieval hoặc API đọc trang dẫn tới lỗi xử lý.
+Khi chỉ mục đang tắt hoặc tìm kiếm hybrid trả rỗng, bộ lập kế hoạch có thể tìm từ khóa trên các trang được phép đọc. Lỗi gọi retrieval hoặc API đọc trang dẫn tới lỗi xử lý.
 
 Khi cần đọc trang, Python gọi `POST /api/internal/chat-pages`. Endpoint xác thực service key và token gắn với lượt hỏi, rồi kiểm tra lại quyền người dùng, phạm vi Space, mã tài liệu và trạng thái `READY`. Token mặc định hết hạn sau 10 phút.
 
@@ -111,8 +106,8 @@ Lấy `request_id` từ dòng `chat.received` ở Spring rồi tìm cùng giá t
 
 | Sự kiện | Cách đọc |
 | --- | --- |
-| Spring `chat.ai_call` | `pipeline=metadata` hoặc `pipeline=legacy` cho biết luồng thực tế. `payload_pages` là số trang gửi trong request chat. `elapsed_ms` ở dòng kết thúc là thời gian gọi AI. |
-| Python `chat.query_rewrite`, `chat.routed`, `chat.context` | Cho biết kết quả chuẩn hóa, chế độ Router chọn và loại ngữ cảnh thực sự lấy được. `NO_RETRIEVAL_RESULT` là lượt tìm thành công và trả về rỗng. |
+| Spring `chat.ai_call` | `pipeline=metadata`. `elapsed_ms` ghi thời gian gọi AI. |
+| Python `chat.routed`, `chat.context` | Ghi chế độ Router và loại ngữ cảnh truy xuất được. |
 | Python `chat.validated`, `chat.evaluated`, `chat.retry`, `chat.completed` | Cho biết kết quả kiểm định, lý do thử lại và kết quả cuối. Các sự kiện chỉ xuất hiện khi nhánh tương ứng chạy. |
 | Spring `chat.persisted`, `chat.websocket`, `chat.replayed` | Lần lượt xác nhận commit, kết quả phát WebSocket hoặc việc trả lại kết quả đã lưu cho lượt trùng. |
 

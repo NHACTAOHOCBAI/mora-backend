@@ -39,7 +39,7 @@ class AiTracePersistenceTest {
         assertTrue(store.start(other, 901L, 92L, "Second question"));
         assertFalse(store.start(id, 901L, 92L, "Duplicate request"));
         store.prepareScope(id, AiAllowance.ADMIN_OWNER_EXEMPT);
-        store.dispatch(id, List.of(60L), 10);
+        store.dispatch(id, List.of(60L));
         var done = new AiTraceStore.Event(12, "embedding", "embedding:1", null, "failed", null,
                 2000L, 40L, Map.of("errorType", "APITimeoutError", "apiKey", "private"));
         var start = new AiTraceStore.Event(11, "embedding", "embedding:1", null, "running", null,

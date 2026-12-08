@@ -90,13 +90,13 @@ public class AiTraceStore {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void dispatch(UUID id, List<Long> documentIds, int pageCount) {
+    public void dispatch(UUID id, List<Long> documentIds) {
         runs.lockById(id).ifPresent(run -> {
             long now = Instant.now().toEpochMilli();
             var events = new ArrayList<>(readEvents(run));
             events.add(new Event(4, "scope", "scope", null, "done", "dispatch", now,
                     elapsed(events, "scope", now),
-                    Map.of("documentIds", documentIds.stream().limit(40).toList(), "count", pageCount)));
+                    Map.of("documentIds", documentIds.stream().limit(40).toList(), "count", documentIds.size())));
             events.add(new Event(5, "dispatch", "dispatch", null, "running", null, now, null, Map.of()));
             run.setEventsJson(serialize(events));
         });

@@ -61,19 +61,9 @@ public class AiServiceClient {
         public Long userId;
         @JsonProperty("page_access_token")
         public String pageAccessToken;
-        @JsonProperty("use_document_page_api")
-        public boolean useDocumentPageApi;
-        public List<ContextItem> context;
         public List<HistoryItem> history;
         @JsonProperty("chat_summary")
         public String chatSummary;
-
-        public static class ContextItem {
-            public int pageNumber;
-            public String text;
-            public String documentName;
-            public Long documentId;
-        }
 
         public static class HistoryItem {
             public String sender;

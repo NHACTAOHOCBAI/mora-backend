@@ -1,12 +1,12 @@
 package com.mora.backend.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mora.backend.client.AiServiceClient;
 import com.mora.backend.controller.ChatController;
 import com.mora.backend.service.AiChatProgress;
 import com.mora.backend.service.ChatPageAccessToken;
 import com.mora.backend.service.ChatTurnService;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.mora.backend.exception.AppException;
 import com.mora.backend.model.dto.request.SpaceChatRequest;
@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -37,13 +38,13 @@ class OpenAiChatServiceTest {
     @Mock SpaceMemberRepository members;
     @Mock ChatMessageRepository messages;
     @Mock DocumentRepository documents;
-    @Mock DocumentPageRepository pages;
     @Mock AiServiceClient ai;
     @Mock ChatSummaryHelper summaries;
     @Mock UserService users;
     @Mock SimpMessagingTemplate socket;
     @Mock JdbcTemplate jdbc;
     @Mock AiChatProgress progress;
+    @Spy ChatPageAccessToken tokens = new ChatPageAccessToken("test-secret", 600);
     @InjectMocks ChatServiceImpl chat;
 
     @BeforeEach
@@ -79,7 +80,7 @@ class OpenAiChatServiceTest {
     }
 
     @Test
-    void publicChatUsesMetadataContractAndCanRollBack() throws Exception {
+    void publicChatUsesMetadataContract() throws Exception {
         var user = User.builder().id(1L).role(Role.ROLE_USER).build();
         var space = Space.builder().id(2L).user(user).build();
         when(users.getCurrentUser()).thenReturn(user);
@@ -93,12 +94,13 @@ class OpenAiChatServiceTest {
         pythonResponse.citations = List.of();
         when(ai.callChat(any())).thenAnswer(invocation -> {
             var payload = invocation.<AiServiceClient.PythonChatRequest>getArgument(0);
+            var json = new ObjectMapper().valueToTree(payload);
+            assertTrue(json.hasNonNull("page_access_token"));
+            assertFalse(json.has("context"));
+            assertFalse(json.has("use_document_page_api"));
             assertEquals(payload.requestId.toString(), org.slf4j.MDC.get("chat_request_id"));
             return pythonResponse;
         });
-        var tokens = new ChatPageAccessToken("test-secret", 600);
-        ReflectionTestUtils.setField(chat, "chatPageAccessToken", tokens);
-        ReflectionTestUtils.setField(chat, "metadataChatContract", true);
         var turns = mock(ChatTurnService.class);
         when(turns.execute(any())).thenAnswer(call -> chat.chatWithSpace(call.getArgument(0)));
         var http = MockMvcBuilders.standaloneSetup(new ChatController(chat, turns)).build();
@@ -113,19 +115,11 @@ class OpenAiChatServiceTest {
 
         http.perform(targeted).andExpect(status().isOk());
         http.perform(pageRange).andExpect(status().isOk());
-        verifyNoInteractions(pages);
-        verify(ai, times(2)).callChat(argThat(call -> call.useDocumentPageApi && call.context.isEmpty()
-                && call.documentIds.equals(List.of(7L))
+        verify(ai, times(2)).callChat(argThat(call -> call.documentIds.equals(List.of(7L))
                 && tokens.verify(call.pageAccessToken).get("requestId", String.class)
                          .equals(call.requestId.toString())));
 
-        ReflectionTestUtils.setField(chat, "metadataChatContract", false);
-        when(pages.findByDocumentIdOrderByPageNumberAsc(7L)).thenReturn(List.of(
-                DocumentPage.builder().pageNumber(2).text("Entire page").build()));
-        http.perform(pageRange).andExpect(status().isOk());
         assertNull(org.slf4j.MDC.get("chat_request_id"));
-        verify(ai).callChat(argThat(call -> !call.useDocumentPageApi && call.pageAccessToken == null
-                && call.context.size() == 1 && call.context.getFirst().text.equals("Entire page")));
     }
 
     @Test
@@ -134,8 +128,6 @@ class OpenAiChatServiceTest {
         when(users.getCurrentUser()).thenReturn(user);
         when(spaces.findById(2L)).thenReturn(Optional.of(Space.builder().id(2L).user(user).build()));
         when(messages.save(any())).thenAnswer(call -> call.getArgument(0));
-        ReflectionTestUtils.setField(chat, "metadataChatContract", true);
-        ReflectionTestUtils.setField(chat, "chatPageAccessToken", new ChatPageAccessToken("test", 600));
         var response = new AiServiceClient.PythonChatResponse();
         response.answer = "Answer";
         response.citations = List.of();
@@ -199,7 +191,7 @@ class OpenAiChatServiceTest {
                 .space(Space.builder().id(9L).build()).status(DocumentStatus.READY).build()));
         assertThrows(AppException.class, () -> chat.chatWithSpace(SpaceChatRequest.builder()
                 .spaceId(2L).question("Hỏi").documentIds(List.of(7L)).build()));
-        verifyNoInteractions(ai, pages, messages);
+        verifyNoInteractions(ai, messages);
     }
 
     @Test
@@ -211,7 +203,6 @@ class OpenAiChatServiceTest {
         when(documents.findBySpaceId(2L)).thenReturn(List.of(
                 Document.builder().id(7L).name("Ready.pdf").space(space).status(DocumentStatus.READY).build(),
                 Document.builder().id(8L).name("Failed.pdf").space(space).status(DocumentStatus.FAILED).build()));
-        when(pages.findByDocumentIdOrderByPageNumberAsc(7L)).thenReturn(List.of());
         when(messages.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var response = new AiServiceClient.PythonChatResponse();
         response.answer = "OK";
@@ -223,6 +214,5 @@ class OpenAiChatServiceTest {
         verify(ai).callChat(argThat(request -> request.documentIds.equals(List.of(7L))
                 && request.documentNames.equals(java.util.Map.of(7L, "Ready.pdf"))
                 && !request.documentScopeExplicit));
-        verify(pages, never()).findByDocumentIdOrderByPageNumberAsc(8L);
     }
 }
