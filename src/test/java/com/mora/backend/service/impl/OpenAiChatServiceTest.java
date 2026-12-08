@@ -129,6 +129,33 @@ class OpenAiChatServiceTest {
     }
 
     @Test
+    void metadataWritesMessagesOnlyAfterAiReturns() {
+        var user = User.builder().id(1L).role(Role.ROLE_USER).build();
+        when(users.getCurrentUser()).thenReturn(user);
+        when(spaces.findById(2L)).thenReturn(Optional.of(Space.builder().id(2L).user(user).build()));
+        when(messages.save(any())).thenAnswer(call -> call.getArgument(0));
+        ReflectionTestUtils.setField(chat, "metadataChatContract", true);
+        ReflectionTestUtils.setField(chat, "chatPageAccessToken", new ChatPageAccessToken("test", 600));
+        var response = new AiServiceClient.PythonChatResponse();
+        response.answer = "Answer";
+        response.citations = List.of();
+        when(ai.callChat(any())).thenThrow(new AppException(com.mora.backend.exception.ErrorCode.AI_ENGINE_ERROR))
+                .thenReturn(response);
+        var request = SpaceChatRequest.builder().spaceId(2L).question("Question").build();
+
+        assertThrows(AppException.class, () -> chat.chatWithSpace(request));
+        verifyNoInteractions(messages, socket);
+        chat.chatWithSpace(request);
+        var order = inOrder(ai, messages);
+        order.verify(ai, times(2)).callChat(any());
+        order.verify(messages).save(argThat(message -> "user".equals(message.getSender())));
+        order.verify(messages).save(argThat(message -> "assistant".equals(message.getSender())));
+        verifyNoInteractions(socket);
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        verify(socket, times(2)).convertAndSend(eq("/topic/spaces/2/messages"), any(Object.class));
+    }
+
+    @Test
     void staleAttemptCannotCompleteOrPublishMessages() {
         var user = User.builder().id(1L).role(Role.ROLE_USER).build();
         when(users.getCurrentUser()).thenReturn(user);

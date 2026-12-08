@@ -168,8 +168,10 @@ public class ChatServiceImpl implements ChatService {
                 .selectedDocumentIds(docIdsJson)
                 .space(space)
                 .build();
-        userMessage = chatMessageRepository.save(userMessage);
-        touchActivity(space);
+        if (!metadataChatContract) {
+            userMessage = chatMessageRepository.save(userMessage);
+            touchActivity(space);
+        }
 
         // Gọi Python AI Service
         AiServiceClient.PythonChatRequest pythonRequest = new AiServiceClient.PythonChatRequest();
@@ -216,6 +218,10 @@ public class ChatServiceImpl implements ChatService {
                 pythonRequest.requestId, space.getId(), attemptId, pythonResponse.answerFound,
                 java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - aiStarted));
         if (attemptId != null) progress.saving(attemptId);
+        if (metadataChatContract) {
+            userMessage = chatMessageRepository.save(userMessage);
+            touchActivity(space);
+        }
 
 
         // Lưu phản hồi của Assistant

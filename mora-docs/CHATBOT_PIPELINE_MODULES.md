@@ -94,7 +94,7 @@ Spring hiện lưu nội dung theo trang. Đề xuất thêm cách lấy trang n
 
 **Đầu ra:** `ValidationResult` cho biết đạt hay không đạt và lý do cụ thể, chẳng hạn trích dẫn không hợp lệ, thiếu trích dẫn hoặc phát biểu không có căn cứ. Lý do này được chuyển vào lượt tạo lại duy nhất. Nếu lượt thứ hai vẫn không đạt, trả thông báo thiếu căn cứ và không trả trích dẫn. Nếu bộ kiểm định lỗi, trả lỗi xử lý thay vì kết luận tài liệu không đủ dữ kiện.
 
-Thử lại cùng context cho lỗi citation hoặc định dạng; nếu context không hỗ trợ nội dung thì báo chưa đủ căn cứ. Kiểm định tự động giúp giảm lỗi nhưng không chứng minh câu trả lời hoàn toàn chính xác; cần đo bằng benchmark và mẫu đánh giá thực tế. Các quy tắc chi tiết theo proposal.
+Dùng chung tối đa một lượt tạo lại với cùng context và lý do cho lỗi citation, định dạng hoặc evaluator từ chối. Nếu context rỗng, tổng hợp báo thiếu dữ kiện hoặc lần tạo lại vẫn trượt, báo chưa đủ căn cứ. Lỗi evaluator đi theo nhánh lỗi xử lý. Kiểm định tự động giúp giảm lỗi nhưng không chứng minh câu trả lời hoàn toàn chính xác; cần đo bằng benchmark và mẫu đánh giá thực tế. Các quy tắc chi tiết theo proposal.
 
 ## 7. Lưu và phát kết quả
 
