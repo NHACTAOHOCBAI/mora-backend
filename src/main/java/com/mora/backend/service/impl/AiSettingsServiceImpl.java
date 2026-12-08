@@ -70,27 +70,15 @@ public class AiSettingsServiceImpl implements AiSettingsService {
         } else if (config.getEncryptedApiKey() == null) {
             throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         }
-        String submittedBenchmarkKey = request.benchmarkApiKey() == null ? "" : request.benchmarkApiKey().trim();
-        if (!submittedBenchmarkKey.isBlank()) {
-            if (!sameKey(submittedBenchmarkKey, config.getEncryptedBenchmarkApiKey(), before.benchmarkKeyFingerprint())) {
-                config.setEncryptedBenchmarkApiKey(encrypt(submittedBenchmarkKey));
-                config.setBenchmarkKeyFingerprint(fingerprint(submittedBenchmarkKey));
-            }
-        } else if (config.getEncryptedBenchmarkApiKey() == null) {
-            throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
-        }
         config.setChatModel(request.chatModel().trim());
         config.setParserModel(request.parserModel().trim());
         config.setEmbeddingModel(request.embeddingModel().trim());
-        config.setBenchmarkJudgeModel(request.benchmarkJudgeModel().trim());
-        config.setBenchmarkJudgeEmbeddingModel(request.benchmarkJudgeEmbeddingModel().trim());
         config.setVndPerUsd(request.vndPerUsd());
         config.setPricingVersion(request.pricingVersion().trim());
         try { config.setModelPricesJson(json.writeValueAsString(request.modelPrices())); }
         catch (Exception error) { throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER); }
         List<SettingsChange> changes = changesBetween(before, view(config));
         addKeyChange(changes, ChangeGroup.CHAT, existing == null ? null : existing.getEncryptedApiKey(), config.getEncryptedApiKey());
-        addKeyChange(changes, ChangeGroup.BENCHMARK, existing == null ? null : existing.getEncryptedBenchmarkApiKey(), config.getEncryptedBenchmarkApiKey());
         if (changes.isEmpty()) return before;
 
         var actor = users.getCurrentUser();
@@ -124,7 +112,13 @@ public class AiSettingsServiceImpl implements AiSettingsService {
 
     private HistoryEntry historyEntry(AiSettingsHistory entry) {
         try {
-            List<SettingsChange> changes = json.readValue(entry.getChangesJson(), new TypeReference<>() {});
+            List<SettingsChange> changes = new ArrayList<>();
+            for (var change : json.readTree(entry.getChangesJson())) {
+                String group = change.path("group").asText();
+                if (ChangeGroup.CHAT.name().equals(group) || ChangeGroup.PRICING.name().equals(group)) {
+                    changes.add(json.treeToValue(change, SettingsChange.class));
+                }
+            }
             return new HistoryEntry(entry.getId(), entry.getSavedAt(), entry.getActorId(), entry.getActorName(), changes);
         } catch (JsonProcessingException error) {
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
@@ -136,8 +130,6 @@ public class AiSettingsServiceImpl implements AiSettingsService {
         addChange(changes, ChangeGroup.CHAT, "chatModel", null, before.chatModel(), after.chatModel());
         addChange(changes, ChangeGroup.CHAT, "parserModel", null, before.parserModel(), after.parserModel());
         addChange(changes, ChangeGroup.CHAT, "embeddingModel", null, before.embeddingModel(), after.embeddingModel());
-        addChange(changes, ChangeGroup.BENCHMARK, "benchmarkJudgeModel", null, before.benchmarkJudgeModel(), after.benchmarkJudgeModel());
-        addChange(changes, ChangeGroup.BENCHMARK, "benchmarkJudgeEmbeddingModel", null, before.benchmarkJudgeEmbeddingModel(), after.benchmarkJudgeEmbeddingModel());
         addChange(changes, ChangeGroup.PRICING, "vndPerUsd", null, before.vndPerUsd(), after.vndPerUsd());
         addChange(changes, ChangeGroup.PRICING, "pricingVersion", null, before.pricingVersion(), after.pricingVersion());
 
@@ -183,14 +175,14 @@ public class AiSettingsServiceImpl implements AiSettingsService {
     public RuntimeConfig runtime() {
         AiRuntimeConfig config = repository.findById(SINGLETON_ID).orElseThrow(() -> new AppException(ErrorCode.AI_ENGINE_ERROR));
         if (!complete(config)) throw new AppException(ErrorCode.AI_CONFIGURATION_REQUIRED);
-        return new RuntimeConfig(decrypt(config.getEncryptedApiKey()), decrypt(config.getEncryptedBenchmarkApiKey()),
-                config.getChatModel(), config.getParserModel(), config.getEmbeddingModel(), config.getBenchmarkJudgeModel(),
-                config.getBenchmarkJudgeEmbeddingModel(), config.getVndPerUsd(), config.getPricingVersion(), prices(config));
+        return new RuntimeConfig(decrypt(config.getEncryptedApiKey()),
+                config.getChatModel(), config.getParserModel(), config.getEmbeddingModel(),
+                config.getVndPerUsd(), config.getPricingVersion(), prices(config));
     }
 
     private void validate(UpdateRequest request) {
         if (request == null || blank(request.chatModel()) || blank(request.parserModel()) || blank(request.embeddingModel()) ||
-                blank(request.benchmarkJudgeModel()) || blank(request.benchmarkJudgeEmbeddingModel()) || blank(request.pricingVersion()) ||
+                blank(request.pricingVersion()) ||
                 request.vndPerUsd() <= 0 || request.modelPrices() == null || request.modelPrices().isEmpty())
             throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         request.modelPrices().forEach((model, price) -> {
@@ -198,13 +190,12 @@ public class AiSettingsServiceImpl implements AiSettingsService {
                 throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         });
         if (!request.modelPrices().containsKey(request.chatModel()) || !request.modelPrices().containsKey(request.parserModel()) ||
-                !request.modelPrices().containsKey(request.embeddingModel()) || !request.modelPrices().containsKey(request.benchmarkJudgeModel()) ||
-                !request.modelPrices().containsKey(request.benchmarkJudgeEmbeddingModel()))
+                !request.modelPrices().containsKey(request.embeddingModel()))
             throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
     }
-    private boolean complete(AiRuntimeConfig config) { return config.getEncryptedApiKey() != null && config.getEncryptedBenchmarkApiKey() != null && !blank(config.getChatModel()) && !blank(config.getParserModel()) && !blank(config.getEmbeddingModel()) && !blank(config.getBenchmarkJudgeModel()) && !blank(config.getBenchmarkJudgeEmbeddingModel()) && config.getVndPerUsd() > 0 && !blank(config.getPricingVersion()) && config.getModelPricesJson() != null; }
-    private SettingsView view(AiRuntimeConfig config) { return new SettingsView(config.getEncryptedApiKey() != null, config.getKeyFingerprint(), config.getEncryptedBenchmarkApiKey() != null, config.getBenchmarkKeyFingerprint(), config.getChatModel(), config.getParserModel(), config.getEmbeddingModel(), config.getBenchmarkJudgeModel(), config.getBenchmarkJudgeEmbeddingModel(), config.getVndPerUsd(), config.getPricingVersion(), prices(config), config.getUpdatedAt()); }
-    private SettingsView defaultView() { return new SettingsView(false, null, false, null, "gpt-5-mini", "gpt-5-mini", "text-embedding-3-small", "gpt-5-mini", "text-embedding-3-small", 26000, "2026-11", Map.of("gpt-5-mini", new ModelPrice(.25, .025, 2), "text-embedding-3-small", new ModelPrice(.02, 0, 0)), null); }
+    private boolean complete(AiRuntimeConfig config) { return config.getEncryptedApiKey() != null && !blank(config.getChatModel()) && !blank(config.getParserModel()) && !blank(config.getEmbeddingModel()) && config.getVndPerUsd() > 0 && !blank(config.getPricingVersion()) && config.getModelPricesJson() != null; }
+    private SettingsView view(AiRuntimeConfig config) { return new SettingsView(config.getEncryptedApiKey() != null, config.getKeyFingerprint(), config.getChatModel(), config.getParserModel(), config.getEmbeddingModel(), config.getVndPerUsd(), config.getPricingVersion(), prices(config), config.getUpdatedAt()); }
+    private SettingsView defaultView() { return new SettingsView(false, null, "gpt-5-mini", "gpt-5-mini", "text-embedding-3-small", 26000, "2026-11", Map.of("gpt-5-mini", new ModelPrice(.25, .025, 2), "text-embedding-3-small", new ModelPrice(.02, 0, 0)), null); }
     private Map<String, ModelPrice> prices(AiRuntimeConfig config) { try { return json.readValue(config.getModelPricesJson(), new TypeReference<Map<String, ModelPrice>>() {}); } catch (Exception error) { throw new AppException(ErrorCode.AI_ENGINE_ERROR); } }
     private boolean blank(String value) { return value == null || value.isBlank(); }
     private String fingerprint(String value) { return sha256(value).substring(0, 12); }

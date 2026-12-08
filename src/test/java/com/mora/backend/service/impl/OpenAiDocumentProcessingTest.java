@@ -36,7 +36,7 @@ class OpenAiDocumentProcessingTest {
 
     private DocumentAsyncProcessor processor() {
         return new DocumentAsyncProcessor(documents, pages, storage, ai,
-                mock(com.mora.backend.benchmark.BenchmarkAiClient.class), outlines, summaries);
+                outlines, summaries);
     }
 
     private void setupUpload() {

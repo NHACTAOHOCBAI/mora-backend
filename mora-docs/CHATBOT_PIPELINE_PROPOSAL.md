@@ -87,5 +87,4 @@ Tiến độ là luồng phụ: Spring phát trạng thái bắt đầu, Python 
 - Thiết kế API nội bộ lấy trang theo tài liệu và khoảng trang, kiểm tra phạm vi đã được Spring xác thực. Hybrid search tiếp tục giới hạn theo Space và document IDs.
 - Giữ chính sách trả lời dựa trên tài liệu và tối đa hai lượt tổng hợp. Chuyển sang AI job là thay đổi riêng, không nằm trong đề xuất này.
 - Kiểm thử các ví dụ trên, chuẩn hóa lỗi hoặc timeout, targeted tìm kiếm rỗng và tìm kiếm không khả dụng, nội dung trang dài, so sánh nhiều tài liệu, citation không hợp lệ, evaluator từ chối, thử lại thất bại và lỗi dịch vụ. Xác nhận tìm kiếm rỗng không gọi tổng hợp hoặc kiểm định và lỗi dịch vụ không bị coi là thiếu căn cứ.
-- Đo payload, thời gian xử lý và chất lượng trả lời trên bộ benchmark hiện có trước và sau thay đổi.
 - Bổ sung kiểm thử nội dung đầy đủ của các trang đã chọn, index chưa đồng bộ, rewrite sai, plan ngoài phạm vi, token hết hạn, truy cập chéo Space và request trùng đồng thời. Đo retrieval recall, tỷ lệ thiếu căn cứ sai, độ đúng và bao phủ citation, latency và chi phí; chốt ngưỡng chấp nhận trước rollout.
