@@ -25,8 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.time.LocalDateTime;
 
 @Service
@@ -45,7 +43,6 @@ public class ChatServiceImpl implements ChatService {
     private final SimpMessagingTemplate messagingTemplate;
     private final com.mora.backend.service.ChatStateNotifier chatStateNotifier;
     private final com.mora.backend.service.AiChatProgress progress;
-    private final com.mora.backend.service.AiTraceStore traces;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final com.mora.backend.service.ChatPageAccessToken chatPageAccessToken;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
@@ -110,25 +107,7 @@ public class ChatServiceImpl implements ChatService {
         String correlationId = org.slf4j.MDC.get("chat_request_id");
         UUID requestId = request.getRequestId() != null ? request.getRequestId()
                 : correlationId != null ? UUID.fromString(correlationId) : UUID.randomUUID();
-        var tracePhase = new AtomicReference<>("billing");
-        var quotaExceeded = new AtomicBoolean();
-        boolean traceEnabled = startTrace(requestId, space.getId(), currentUser.getId(), request.getQuestion(),
-                tracePhase, quotaExceeded);
-        BillingService.AiAllowance allowance;
-        try {
-            allowance = billingService == null ? null : billingService.requireCanUseAi(space);
-        } catch (AppException error) {
-            quotaExceeded.set(error.getErrorCode() == ErrorCode.AI_TOKEN_QUOTA_EXCEEDED);
-            throw error;
-        }
-        tracePhase.set("scope");
-        if (traceEnabled) {
-            try {
-                traces.prepareScope(requestId, allowance);
-            } catch (RuntimeException error) {
-                log.debug("Could not record trace scope {}", requestId);
-            }
-        }
+        BillingService.AiAllowance allowance = billingService == null ? null : billingService.requireCanUseAi(space);
 
         // Lấy danh sách tài liệu
         List<Document> documents;
@@ -185,7 +164,6 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.question = request.getQuestion();
         pythonRequest.requestId = requestId;
         pythonRequest.progressId = attemptId;
-        pythonRequest.traceEnabled = traceEnabled;
         pythonRequest.spaceId = space.getId();
         // Always constrain retrieval to existing, ready documents in this space.
         pythonRequest.documentIds = documents.stream().map(Document::getId).toList();
@@ -199,14 +177,6 @@ public class ChatServiceImpl implements ChatService {
         pythonRequest.history = historyItems;
         pythonRequest.chatSummary = space.getChatSummary();
 
-        tracePhase.set("dispatch");
-        if (traceEnabled) {
-            try {
-                traces.dispatch(requestId, pythonRequest.documentIds);
-            } catch (RuntimeException error) {
-                log.warn("Could not record AI trace dispatch {}", requestId, error);
-            }
-        }
         log.info("chat.scope_checked request_id={} space_id={} stage=scope outcome=allowed ready_documents={}",
                 pythonRequest.requestId, space.getId(), documents.size());
         log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=started pipeline=metadata",
@@ -224,8 +194,6 @@ public class ChatServiceImpl implements ChatService {
         log.info("chat.ai_call request_id={} space_id={} attempt_id={} stage=ai outcome=returned answer_found={} elapsed_ms={}",
                 pythonRequest.requestId, space.getId(), attemptId, pythonResponse.answerFound,
                 java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - aiStarted));
-        tracePhase.set("save");
-        traceMilestone(traceEnabled, requestId, 403, "save", "running", null, java.util.Map.of());
         if (attemptId != null) progress.saving(attemptId);
         userMessage = chatMessageRepository.save(userMessage);
         touchActivity(space);
@@ -254,7 +222,7 @@ public class ChatServiceImpl implements ChatService {
         var answerMessage = mapToResponse(assistantMessage);
         questionMessage.setRequestId(requestId);
         answerMessage.setRequestId(requestId);
-        publishAiMessages(space.getId(), requestId, attemptId, questionMessage, answerMessage, traceEnabled);
+        publishAiMessages(space.getId(), requestId, attemptId, questionMessage, answerMessage);
 
         // Kích hoạt tóm tắt ngầm nếu đạt chu kỳ
         try {
@@ -277,14 +245,8 @@ public class ChatServiceImpl implements ChatService {
                         space.getId(), 
                         fullHistoryForSummary
                 );
-                traceMilestone(traceEnabled, requestId, 404, "save", "branch", "background_summary", java.util.Map.of());
-                traceMilestone(traceEnabled, requestId, 405, "background_summary", "done", null,
-                        java.util.Map.of("status", "scheduled"));
             }
         } catch (Exception e) {
-            traceMilestone(traceEnabled, requestId, 404, "save", "branch", "background_summary", java.util.Map.of());
-            traceMilestone(traceEnabled, requestId, 405, "background_summary", "recovered", null,
-                    java.util.Map.of("reason", "scheduling_failed", "errorType", e.getClass().getSimpleName()));
             log.error("Failed to trigger background chat summarization", e);
         }
 
@@ -321,38 +283,24 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private void publishAiMessages(Long spaceId, java.util.UUID requestId, java.util.UUID attemptId,
-                                   ChatMessageResponse question, ChatMessageResponse answer, boolean traceEnabled) {
+                                   ChatMessageResponse question, ChatMessageResponse answer) {
         var topic = "/topic/spaces/" + spaceId + "/messages";
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 log.info("chat.persisted request_id={} space_id={} attempt_id={} stage=database outcome=committed",
                         requestId, spaceId, attemptId);
-                traceMilestone(traceEnabled, requestId, 406, "save", "done", "publish", java.util.Map.of());
                 try {
                     messagingTemplate.convertAndSend(topic, question);
                     messagingTemplate.convertAndSend(topic, answer);
-                    traceMilestone(traceEnabled, requestId, 407, "publish", "done", "result", java.util.Map.of());
                     log.info("chat.websocket request_id={} space_id={} attempt_id={} stage=websocket outcome=published",
                             requestId, spaceId, attemptId);
                 } catch (org.springframework.messaging.MessagingException error) {
-                    traceMilestone(traceEnabled, requestId, 407, "publish", "recovered", "result",
-                            java.util.Map.of("errorType", error.getClass().getSimpleName(), "reason", "history_still_available"));
                     log.warn("chat.websocket request_id={} space_id={} attempt_id={} stage=websocket outcome=error error_type={}",
                             requestId, spaceId, attemptId, error.getClass().getSimpleName());
                 }
             }
         });
-    }
-
-    private void traceMilestone(boolean enabled, UUID id, int sequence, String step, String state, String target,
-                                java.util.Map<String, Object> data) {
-        if (!enabled) return;
-        try {
-            traces.milestone(id, sequence, step, state, target, data);
-        } catch (RuntimeException error) {
-            log.debug("Could not record trace {} step {}", id, step);
-        }
     }
 
     @Override
@@ -396,27 +344,6 @@ public class ChatServiceImpl implements ChatService {
         var response = com.mora.backend.util.ChatMessageMapper.toResponse(msg, objectMapper);
         response.setRequestId(msg.getRequestId());
         return response;
-    }
-
-    private boolean startTrace(UUID id, Long spaceId, Long userId, String question, AtomicReference<String> phase,
-                               AtomicBoolean quotaExceeded) {
-        try {
-            if (!traces.enabled(spaceId) || !traces.start(id, spaceId, userId, question)) return false;
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int status) {
-                    try {
-                        traces.finish(id, status == STATUS_COMMITTED, phase.get(), quotaExceeded.get());
-                    } catch (RuntimeException error) {
-                        log.warn("Could not finish AI trace {}", id, error);
-                    }
-                }
-            });
-            return true;
-        } catch (RuntimeException error) {
-            log.warn("Could not start AI trace {}", id, error);
-            return false;
-        }
     }
 
     private void touchActivity(Space space) {

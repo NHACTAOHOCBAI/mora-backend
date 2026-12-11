@@ -1,6 +1,5 @@
 package com.mora.backend.client;
 
-import com.mora.backend.service.AiTraceStore;
 import com.mora.backend.service.AiUsageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -17,7 +16,7 @@ class AiServiceClientTimeoutTest {
 
     @Test
     void onlyPdfParsingUsesTheConfiguredLongerReadTimeout() {
-        var client = new AiServiceClient(mock(AiUsageService.class), mock(AiTraceStore.class), 1260);
+        var client = new AiServiceClient(mock(AiUsageService.class), 1260);
         ReflectionTestUtils.setField(client, "aiServiceUrl", "http://ai.example");
         var parseTransport = (RestTemplate) ReflectionTestUtils.getField(client, "pdfParseRestTemplate");
         var defaultTransport = (RestTemplate) ReflectionTestUtils.getField(client, "restTemplate");

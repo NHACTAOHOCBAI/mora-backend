@@ -74,7 +74,6 @@ flowchart TD
 | **R8** | Câu trả lời và ngữ cảnh | Model trả `is_faithful`, `score` và `hallucinations`. Câu trả lời RAG phải đạt `is_faithful=true`. R7 và R8 dùng chung ngân sách tối đa **một lần soạn lại**. | Câu trả lời được duyệt, yêu cầu soạn lại, hoặc thông báo thiếu căn cứ nếu hết lượt. Lỗi dịch vụ chuyển A6. |
 | **R9** | Câu trả lời đã duyệt hoặc lý do dừng | Giữ câu trả lời một phần nếu phần đó hữu ích và qua kiểm định. Khi cần làm rõ, hết lượt kiểm định hoặc không có căn cứ, dùng thông báo phù hợp. | Câu trả lời và trích dẫn, hoặc thông báo với `answerFound=false` và trích dẫn rỗng. Chuyển A5 để đóng gói. |
 
-Trong sơ đồ Luồng AI, các bước gắn nhãn **Luồng cũ** xuất hiện khi trace đã lưu ghi nhận bước đó. **Định tuyến dự phòng** là lần gọi lại Router khi phản hồi sai định dạng. **Tạo kế hoạch dự phòng** tạo đầu vào cho planner khi Router chưa có kế hoạch dùng được.
 
 [Kế hoạch và thực thi](../../mora-ai/app/services/evidence_plan.py) · [Chọn trang và xác minh đoạn trích](../../mora-ai/app/services/document_context.py)
 
@@ -150,12 +149,5 @@ Các câu hỏi RAG dưới đây dùng nội dung đã đối chiếu trong Spa
 | **Chưa xác định được tệp · R1 → R9 → A5** | Để nguồn là **Tất cả tài liệu** và hỏi “Tóm tắt slide này” trong một lượt chưa có tệp được nhắc tới. | “Bạn chọn hoặc nêu tên tài liệu muốn mình đọc nhé.” HTTP 200, `answerFound=false`, `citations=[]`. |
 | **Có căn cứ cho một phần · R6 → R8 → A5** | “Chỉ dựa vào `Chuong1-4.pdf`, NUMA nhanh hơn SMP bao nhiêu phần trăm? Nếu thiếu số liệu, hãy nêu khác biệt về bố trí bộ nhớ.” | Báo chưa đủ số liệu để tính phần trăm, rồi giải thích bộ nhớ chính chung của SMP và bố trí bộ nhớ theo nút của NUMA. Dẫn trang 7 và 9. Phần có căn cứ đã qua kiểm định vẫn trả `answerFound=true`. |
 | **Lỗi dịch vụ · A6** | Cuộc gọi model bị timeout và lỗi thoát khỏi luồng chat trước khi có kết quả. | HTTP 503 với trường `detail` mô tả lỗi dịch vụ AI. Đây là đường ra ở tầng API. |
-
-## 6. Đọc sơ đồ Luồng AI khi debug
-
-- **Nét đứt màu hổ phách** cho biết backend đã ghi quyết định rẽ nhánh. Cạnh chuyển thành **nét liền xanh** khi có sự kiện của đúng lần thực thi ở ô đích. Với trace cũ thiếu mã lần thực thi đích, sơ đồ chỉ thể hiện quyết định đã ghi được.
-- **Toàn lượt** cho thấy các nhánh đã ghi nhận của cả câu hỏi. Chọn một vòng hoặc một lần thực thi để xem riêng truy vấn, đoạn nguồn và bước con. Nếu planner cân nhắc tìm tiếp nhưng trả danh sách việc rỗng, ô **Bắt đầu vòng hai** sẽ không sáng.
-- **Kết quả AI**, **Ghi mức sử dụng**, **Lưu kết quả chat**, **Backend phát tin** và **Giao diện nhận tin** là các mốc riêng. Sơ đồ chỉ xác nhận mốc cuối khi nhận báo cáo từ giao diện của người hỏi qua WebSocket hoặc sau khi tải lịch sử. Thời gian có nhãn **tổng** có thể bao gồm các bước con, nên không cộng các thời lượng này với nhau.
-- Khi trace báo thiếu, bị cắt hoặc chưa xác định được độ đầy đủ, dùng phần đã ghi nhận để khoanh vùng. Một ô chưa có sự kiện trong trường hợp đó chưa đủ để kết luận bước bị bỏ qua.
 
 [Kiến trúc chatbot và các thành phần ngoài dịch vụ AI](./CHATBOT_ARCHITECTURE.md)

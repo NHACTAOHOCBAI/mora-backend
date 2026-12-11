@@ -246,3 +246,22 @@ phục khác của tài khoản cũng bị vô hiệu hóa. Không tự đăng n
 Có thể kiểm thử email cục bộ với Mailpit: MAIL_HOST=localhost, MAIL_PORT=1025,
 MAIL_FROM=no-reply@mora.test, MAIL_SMTP_AUTH=false, MAIL_STARTTLS=false,
 MAIL_STARTTLS_REQUIRED=false. Cấu hình này chỉ dành cho môi trường phát triển.
+
+## Removing legacy AI trace tables
+
+After deploying the frontend, Spring and Python changes together, verify chat
+and run the Phoenix smoke benchmark. Stop all Spring instances from the previous
+version before dropping the tables.
+
+Verify the table schema in the target PostgreSQL database. The Spring default
+is `public`. If the legacy tables exist, export them with `pg_dump` before
+running the cleanup. Replace `<database>` with the verified connection target.
+
+```sh
+pg_dump --dbname="<database>" --format=custom --file=legacy-ai-trace.dump --table=public.ai_trace_run --table=public.ai_trace_setting
+psql --dbname="<database>" -v trace_schema=public -f scripts/drop_legacy_ai_trace.sql
+```
+
+If only one table exists, include only that table in the backup command. Verify
+both tables are absent after restarting Spring. Restore the backup with
+`pg_restore` before starting a previous version if rolling back.

@@ -117,7 +117,7 @@ Nếu đã lưu đầu ra của hai terminal vào file, có thể lọc bằng P
 Select-String -Path .\spring.log, .\python.log -SimpleMatch 'request_id=<UUID>'
 ```
 
-Để xem trước nội dung khi chạy local, đặt `CHAT_TRACE_INCLUDE_QUESTIONS=true` trong `mora-ai/.env` rồi khởi động lại Python. Tùy chọn này mặc định tắt và hiển thị tối đa 500 ký tự cho mỗi câu hỏi, câu chuẩn hóa và câu trả lời cuối. Log các bước luôn có ở mức INFO.
+Để xem trước nội dung khi chạy local, đặt `CHAT_LOG_INCLUDE_CONTENT=true` trong `mora-ai/.env` rồi khởi động lại Python. Tùy chọn này mặc định tắt và hiển thị tối đa 500 ký tự cho mỗi câu hỏi và câu trả lời cuối. Log các bước luôn có ở mức INFO.
 
 ## 2. Chatbot tìm căn cứ trong tài liệu như thế nào?
 

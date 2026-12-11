@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mora.backend.service.AiUsageService;
-import com.mora.backend.service.AiTraceStore;
 import com.mora.backend.model.dto.response.DocumentOutline;
 import com.mora.backend.model.dto.response.DocumentSummary;
 import com.mora.backend.model.entity.DocumentPage;
@@ -21,18 +20,16 @@ import com.mora.backend.model.entity.DocumentPage;
 public class AiServiceClient {
 
     private final AiUsageService usage;
-    private final AiTraceStore traces;
 
     private final RestTemplate restTemplate = createRestTemplate(Duration.ofMinutes(10));
     private final RestTemplate pdfParseRestTemplate;
 
-    public AiServiceClient(AiUsageService usage, AiTraceStore traces,
+    public AiServiceClient(AiUsageService usage,
                            @Value("${ai-service.pdf-parse-read-timeout-seconds}") long pdfParseReadTimeoutSeconds) {
         if (pdfParseReadTimeoutSeconds <= 0) {
             throw new IllegalArgumentException("AI_PDF_PARSE_READ_TIMEOUT_SECONDS must be positive");
         }
         this.usage = usage;
-        this.traces = traces;
         this.pdfParseRestTemplate = createRestTemplate(Duration.ofSeconds(pdfParseReadTimeoutSeconds));
     }
 
@@ -63,8 +60,6 @@ public class AiServiceClient {
         public List<Long> documentIds;
         @JsonProperty("document_scope_explicit")
         public boolean documentScopeExplicit;
-        @JsonProperty("trace_enabled")
-        public boolean traceEnabled;
         @JsonProperty("document_names")
         public Map<Long, String> documentNames;
         @JsonProperty("user_id")
@@ -106,15 +101,7 @@ public class AiServiceClient {
             }
             PythonChatResponse response = restTemplate.postForObject(url, body, PythonChatResponse.class);
             if (response != null) {
-                traceChatMilestone(request, 400, "dispatch", "done", null);
-                traceChatMilestone(request, 401, "usage", "running", null);
-                try {
-                    usage.record(response.usage, request.spaceId, request.documentId);
-                    traceChatMilestone(request, 402, "usage", "done", "save");
-                } catch (RuntimeException error) {
-                    traceChatMilestone(request, 402, "usage", "failed", "result");
-                    throw error;
-                }
+                usage.record(response.usage, request.spaceId, request.documentId);
             }
             return response;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
@@ -125,15 +112,6 @@ public class AiServiceClient {
             log.error("chat.ai_http request_id={} space_id={} stage=ai outcome=error error_type={}",
                     request.requestId, request.spaceId, e.getClass().getSimpleName());
             throw new AppException(ErrorCode.AI_ENGINE_ERROR);
-        }
-    }
-
-    private void traceChatMilestone(PythonChatRequest request, int sequence, String step, String state, String target) {
-        if (!request.traceEnabled) return;
-        try {
-            traces.milestone(request.requestId, sequence, step, state, target, Map.of());
-        } catch (RuntimeException error) {
-            log.debug("Could not record AI trace step {}", step);
         }
     }
 
