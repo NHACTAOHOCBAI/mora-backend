@@ -52,8 +52,8 @@ public class SpaceController {
 
     @GetMapping("/dashboard")
     @Operation(summary = "Lấy dữ liệu tiếp tục học, tài liệu đang xử lý và lời mời dành cho tôi")
-    public ResponseEntity<ApiResponse<DashboardResponse>> getDashboard() {
-        DashboardResponse response = spaceService.getDashboard();
+    public ResponseEntity<ApiResponse<DashboardResponse>> getDashboard(@RequestParam(required = false) Long invitationId) {
+        DashboardResponse response = spaceService.getDashboard(invitationId);
         return ResponseEntity.ok(ApiResponse.<DashboardResponse>builder()
                 .message("Lấy dữ liệu dashboard thành công")
                 .result(response)

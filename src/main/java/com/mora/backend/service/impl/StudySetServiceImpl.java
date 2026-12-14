@@ -1,5 +1,7 @@
 package com.mora.backend.service.impl;
 
+import com.mora.backend.service.NotificationDelivery;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mora.backend.client.AiServiceClient;
@@ -17,6 +19,7 @@ import java.util.*;
 
 @Service @RequiredArgsConstructor
 public class StudySetServiceImpl implements StudySetService {
+    private final NotificationDelivery notifications;
     private final StudySetRepository studySets;
     private final SpaceRepository spaces;
     private final SpaceMemberRepository members;
@@ -65,6 +68,7 @@ public class StudySetServiceImpl implements StudySetService {
         StudySetResponse response = toResponse(studySets.save(set));
         space.setLastActivityAt(LocalDateTime.now());
         spaces.save(space);
+        notifications.study(set);
         return response;
     }
 

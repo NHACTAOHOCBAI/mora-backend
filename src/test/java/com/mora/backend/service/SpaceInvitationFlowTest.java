@@ -34,6 +34,7 @@ class SpaceInvitationFlowTest {
     @Autowired PlatformTransactionManager manager;
     @MockitoBean UserService users;
     @MockitoBean DocumentService documents;
+    @MockitoBean NotificationDelivery notifications;
     final ThreadLocal<User> actor = new ThreadLocal<>();
     User owner, guest;
     Long spaceId, invitationId;

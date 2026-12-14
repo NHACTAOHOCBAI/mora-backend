@@ -35,7 +35,7 @@ class OpenAiDocumentProcessingTest {
     }
 
     private DocumentAsyncProcessor processor() {
-        return new DocumentAsyncProcessor(documents, pages, storage, ai,
+        return new DocumentAsyncProcessor(org.mockito.Mockito.mock(com.mora.backend.service.NotificationDelivery.class), documents, pages, storage, ai,
                 outlines, summaries);
     }
 

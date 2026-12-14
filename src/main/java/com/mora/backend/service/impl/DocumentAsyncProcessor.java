@@ -1,5 +1,7 @@
 package com.mora.backend.service.impl;
 
+import com.mora.backend.service.NotificationDelivery;
+
 import com.mora.backend.client.AiServiceClient;
 import com.mora.backend.model.dto.response.DocumentSummary;
 import com.mora.backend.model.dto.response.DocumentOutline;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class DocumentAsyncProcessor {
+    private final NotificationDelivery notifications;
 
     private final DocumentRepository documentRepository;
     private final DocumentPageRepository documentPageRepository;
@@ -67,6 +70,15 @@ public class DocumentAsyncProcessor {
         summaryService.generate(id, spaceId, pages, requestedAt);
     }
 
+    private void saveResult(Document doc, Long spaceId, String attempt) {
+        try {
+            notifications.completeDocument(doc, spaceId, attempt);
+        } catch (RuntimeException error) {
+            log.error("Could not notify uploader of document {}", doc.getId(), error);
+            documentRepository.save(doc);
+        }
+    }
+
     private void processDocument(Long documentId, Long spaceId, byte[] content, String originalName,
             String contentType) {
         log.info("Starting async processing for document ID: {}", documentId);
@@ -76,6 +88,7 @@ public class DocumentAsyncProcessor {
             return;
         }
 
+        String attempt = UUID.randomUUID().toString();
         List<DocumentPage> pages = new ArrayList<>();
         try {
             // 1. Upload to Cloud Storage
@@ -124,7 +137,7 @@ public class DocumentAsyncProcessor {
             doc.setFailureCode(null);
             doc.setFailureMessage(null);
             doc.setFailedAt(null);
-            documentRepository.save(doc);
+            saveResult(doc, spaceId, attempt);
             log.info("Async processing completed successfully for document ID: {}", documentId);
 
         } catch (Exception e) {
@@ -133,7 +146,7 @@ public class DocumentAsyncProcessor {
             doc.setFailureCode("PROCESSING_FAILED");
             doc.setFailureMessage("Không thể xử lý tài liệu. Vui lòng kiểm tra định dạng tệp hoặc thử lại sau.");
             doc.setFailedAt(LocalDateTime.now());
-            documentRepository.save(doc);
+            saveResult(doc, spaceId, attempt);
             return;
         }
 

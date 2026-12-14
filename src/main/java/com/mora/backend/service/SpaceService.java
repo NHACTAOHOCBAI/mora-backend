@@ -15,7 +15,7 @@ import java.util.List;
 public interface SpaceService {
     SpaceResponse createSpace(SpaceCreateRequest request);
     List<SpaceResponse> getAllSpaces();
-    DashboardResponse getDashboard();
+    DashboardResponse getDashboard(Long invitationId);
     SpaceDetailResponse getSpaceById(Long id);
     SpaceResponse updateSpace(Long id, SpaceUpdateRequest request);
     void deleteSpace(Long id);

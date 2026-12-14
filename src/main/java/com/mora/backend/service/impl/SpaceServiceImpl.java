@@ -1,5 +1,7 @@
 package com.mora.backend.service.impl;
 
+import com.mora.backend.service.NotificationDelivery;
+
 import com.mora.backend.exception.AppException;
 import com.mora.backend.exception.ErrorCode;
 import com.mora.backend.model.dto.request.SpaceCreateRequest;
@@ -29,6 +31,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class SpaceServiceImpl implements SpaceService {
+    private final NotificationDelivery notifications;
 
     private final SpaceRepository spaceRepository;
     private final SpaceMemberRepository spaceMemberRepository;
@@ -90,7 +93,7 @@ public class SpaceServiceImpl implements SpaceService {
 
     @Override
     @Transactional(readOnly = true)
-    public DashboardResponse getDashboard() {
+    public DashboardResponse getDashboard(Long invitationId) {
         User currentUser = userService.getCurrentUser();
         List<Space> spaces = currentUser.getRole() == Role.ROLE_ADMIN
                 ? spaceRepository.findAll()
@@ -124,7 +127,7 @@ public class SpaceServiceImpl implements SpaceService {
         return DashboardResponse.builder()
                 .recentSpaces(recentSpaces)
                 .processingDocuments(processingDocuments)
-                .pendingMemberInvitations(pending.stream().limit(5).toList())
+                .pendingMemberInvitations(pending.stream().sorted(Comparator.comparing(i -> !i.getId().equals(invitationId))).limit(5).toList())
                 .pendingMemberInvitationCount(pending.size())
                 .build();
     }
@@ -215,6 +218,8 @@ public class SpaceServiceImpl implements SpaceService {
             throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
         }
 
+        spaceMemberRepository.findBySpaceId(id).forEach(member ->
+                notifications.signal(member.getUser().getId(), null, "NOTIFICATION_UPDATED"));
         // 1. Delete invitations
         spaceInvitationRepository.deleteBySpaceId(id);
         spaceMemberInvitationRepository.deleteBySpaceId(id);
@@ -260,6 +265,7 @@ public class SpaceServiceImpl implements SpaceService {
             spaceRepository.save(space);
         }
 
+        notifications.departed(currentMember, currentUser);
         spaceMemberRepository.delete(currentMember);
         log.info("User {} left space {}", currentUser.getId(), id);
     }
@@ -305,6 +311,7 @@ public class SpaceServiceImpl implements SpaceService {
                 .role(request.getRole() != null ? request.getRole() : SpaceRole.EDITOR)
                 .build();
         invitation = spaceMemberInvitationRepository.save(invitation);
+        notifications.invitation(invitation);
         return convertToMemberInvitationResponse(invitation);
     }
 
@@ -320,9 +327,10 @@ public class SpaceServiceImpl implements SpaceService {
         SpaceMemberInvitation invitation = requireInviteeInvitation(invitationId);
         if (invitation.getStatus() != InvitationStatus.PENDING) throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         if (!spaceMemberRepository.existsBySpaceIdAndUserId(invitation.getSpace().getId(), invitation.getInvitee().getId())) {
-            spaceMemberRepository.save(SpaceMember.builder().space(invitation.getSpace()).user(invitation.getInvitee()).role(invitation.getRole()).build());
+            notifications.joined(spaceMemberRepository.save(SpaceMember.builder().space(invitation.getSpace()).user(invitation.getInvitee()).role(invitation.getRole()).build()));
         }
         invitation.setStatus(InvitationStatus.ACCEPTED);
+        notifications.invitation(invitation);
         return convertToMemberInvitationResponse(spaceMemberInvitationRepository.save(invitation));
     }
 
@@ -331,6 +339,7 @@ public class SpaceServiceImpl implements SpaceService {
         SpaceMemberInvitation invitation = requireInviteeInvitation(invitationId);
         if (invitation.getStatus() != InvitationStatus.PENDING) throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         invitation.setStatus(InvitationStatus.DECLINED);
+        notifications.invitation(invitation);
         return convertToMemberInvitationResponse(spaceMemberInvitationRepository.save(invitation));
     }
 
@@ -341,6 +350,7 @@ public class SpaceServiceImpl implements SpaceService {
         SpaceMemberInvitation invitation = spaceMemberInvitationRepository.findById(invitationId).orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
         if (!invitation.getSpace().getId().equals(spaceId)) throw new AppException(ErrorCode.INVITATION_NOT_FOUND);
         invitation.setStatus(InvitationStatus.REVOKED); spaceMemberInvitationRepository.save(invitation);
+        notifications.invitation(invitation);
     }
 
     @Override
@@ -364,6 +374,7 @@ public class SpaceServiceImpl implements SpaceService {
 
         member.setRole(request.getRole());
         member = spaceMemberRepository.save(member);
+        notifications.signal(userId, null, "NOTIFICATION_UPDATED");
         log.info("Updated user {} in space {} to role {}", userId, spaceId, member.getRole());
         return convertToMemberResponse(member);
     }
@@ -391,6 +402,7 @@ public class SpaceServiceImpl implements SpaceService {
             throw new AppException(ErrorCode.SPACE_MEMBER_NOT_FOUND);
         }
 
+        notifications.departed(spaceMemberRepository.findBySpaceIdAndUserId(spaceId, userId).orElseThrow(), currentUser);
         spaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
         log.info("Removed user {} from space {}", userId, spaceId);
     }
@@ -560,7 +572,7 @@ public class SpaceServiceImpl implements SpaceService {
                 .user(currentUser)
                 .role(invitation.getRole())
                 .build();
-        spaceMemberRepository.save(newMember);
+        notifications.joined(spaceMemberRepository.save(newMember));
 
         int memberCount = spaceMemberRepository.findBySpaceId(space.getId()).size();
         int docCount = documentRepository.findBySpaceId(space.getId()).size();

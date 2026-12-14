@@ -26,6 +26,28 @@ Khi người dùng tải tài liệu, Backend lưu metadata và tệp, sau đó 
 - Tạo, lấy, chấm điểm và xóa bộ ôn tập/quiz theo Space.
 - Trung tâm quản trị cho Admin: dashboard vận hành, người dùng, Space và tài liệu.
 
+## Trung tâm thông báo
+
+Trong ứng dụng, mở chuông cạnh avatar để xem 8 mục gần nhất hoặc vào `/notifications` để xem lịch sử, lọc và tải thêm 20 mục mỗi lần. Xóa thông báo chỉ ẩn mục trong hộp thư cá nhân. Lời mời vẫn có thể được xử lý trên Dashboard.
+
+| Sự kiện | Người nhận |
+| --- | --- |
+| Lời mời trực tiếp | Người được mời, có thể chấp nhận hoặc từ chối từ chuông |
+| Tham gia, tự rời nhóm, bị xóa | Lần lượt là Owner và Editor, chủ Space, người bị xóa |
+| PDF chuyển sang READY hoặc FAILED | Người tải lên còn quyền trong Space |
+| Tạo bộ ôn tập | Các thành viên khác. Bộ có cả quiz và flashcard chỉ gửi một mục |
+| Hạn mức AI | Chủ tài khoản chịu quota, một lần mỗi ngưỡng 80% và 100% trong kỳ. Vượt cả hai cùng lúc chỉ báo 100% |
+
+Spring Boot tạo bảng `notifications` qua JPA theo cấu hình hiện có. Không tạo thông báo cho hoạt động trước ngày triển khai. STOMP tại `/ws` dùng JWT với đích cá nhân `/user/queue/notifications`. Sau khi giao dịch hoàn tất, sự kiện chỉ yêu cầu tải lại dữ liệu từ REST. Khi mở lại hoặc kết nối lại, client đọc lịch sử từ máy chủ. Trong lúc mất kết nối STOMP, client đang hiển thị kiểm tra lại mỗi 60 giây. Không gửi email hoặc push ngoài trình duyệt.
+
+- `GET /api/notifications` nhận `category` (ALL, SPACE, DOCUMENT, STUDY, QUOTA), `unreadOnly`, `size` (1–50) và `cursor` lấy từ `nextCursor` của trang trước.
+- `GET /api/notifications/unread-count` trả về số mục chưa đọc.
+- `PATCH /api/notifications/{id}/read`, `PATCH /api/notifications/{id}/unread` và `PATCH /api/notifications/read-all` cập nhật trạng thái đọc.
+- `DELETE /api/notifications/{id}` xóa mềm một thông báo.
+- `GET /api/spaces/dashboard?invitationId=...` ưu tiên lời mời được chọn trong danh sách chờ của người dùng.
+
+Khi chạy nhiều instance Spring Boot, simple broker chỉ gửi realtime trong cùng instance. Lịch sử được lưu chung trong PostgreSQL. Bộ kiểm thử `NotificationHttpTest` và `NotificationInboxTest` dùng H2, có thể chạy riêng trên Windows bằng `.\mvnw.cmd "-Dtest=Notification*Test" test`.
+
 ## Công nghệ và thành phần
 
 - Java 26, Spring Boot 4, Maven Wrapper.

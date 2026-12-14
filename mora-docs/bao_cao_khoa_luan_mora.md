@@ -236,13 +236,15 @@ Em cũng xin cảm ơn **[CÁ NHÂN / TẬP THỂ HỖ TRỢ, NẾU CÓ]** cùng
 
 ## Tóm tắt khóa luận
 
-Việc học tập với tài liệu số thường đòi hỏi người học tìm kiếm thông tin trong nhiều trang, đối chiếu các nguồn và trao đổi kết quả với thành viên khác. Mô hình ngôn ngữ lớn hỗ trợ diễn đạt và tổng hợp thông tin, nhưng có thể sinh nội dung không được tài liệu hỗ trợ. Khả năng kiểm tra vị trí nguồn vì vậy là yêu cầu quan trọng đối với một hệ thống hỏi đáp phục vụ học tập.
+Khi học theo nhóm, người học cần tra cứu, đối chiếu và chia sẻ thông tin từ nhiều trang tài liệu. Mô hình ngôn ngữ lớn có thể tổng hợp thông tin thiếu căn cứ, nên người học cần biết vị trí nguồn để kiểm tra câu trả lời.
 
-Khóa luận trình bày Mora, nền tảng web tổ chức hoạt động học tập theo không gian cộng tác. Người dùng có thể quản lý tài liệu PDF, trao đổi trong nhóm, đặt câu hỏi cho trợ lý AI và tạo bộ ôn tập. Hệ thống gồm giao diện React, backend Spring Boot và dịch vụ AI xây dựng bằng FastAPI. Backend quản lý quyền truy cập, dữ liệu nghiệp vụ và hội thoại; dịch vụ AI xử lý tài liệu, lập chỉ mục và hỗ trợ trả lời câu hỏi.
+Khóa luận trình bày Mora, nền tảng web hỗ trợ quản lý PDF, thảo luận nhóm, hỏi đáp với AI và tạo bộ ôn tập trong cùng một không gian học tập. Mora sử dụng React cho giao diện, Spring Boot để quản lý phân quyền, dữ liệu nghiệp vụ và hội thoại, cùng FastAPI cho dịch vụ AI.
 
-Giải pháp hỏi đáp sử dụng sinh tăng cường truy xuất (Retrieval-Augmented Generation, RAG). Tài liệu được phân tích theo trang, phân đoạn và lập chỉ mục để giữ liên hệ giữa nội dung và nguồn. Khi nhận câu hỏi, hệ thống xác định ý định, phạm vi và kế hoạch tìm hoặc đọc bằng chứng; truy xuất kết hợp tín hiệu ngữ nghĩa với từ khóa, sau đó xếp hạng lại các đoạn phù hợp. Câu trả lời theo tài liệu được kiểm tra cùng thông tin trích dẫn; trường hợp không đủ căn cứ được thông báo theo trạng thái xử lý tương ứng. Cơ chế này hỗ trợ người học đối chiếu nguồn nhưng không bảo đảm mọi phản hồi đều chính xác.
+Mora áp dụng phương pháp sinh tăng cường truy xuất (Retrieval-Augmented Generation, RAG). Hệ thống phân tích, phân đoạn và lập chỉ mục tài liệu theo trang. Tùy ý định và phạm vi câu hỏi, Mora đọc trực tiếp hoặc kết hợp tìm kiếm ngữ nghĩa và từ khóa rồi xếp hạng lại các đoạn tìm được. Hệ thống kiểm tra câu trả lời và trích dẫn, đồng thời thông báo khi thiếu căn cứ.
 
-Mã nguồn hiện có thể hiện các chức năng quản lý không gian, tài liệu, hội thoại và bộ ôn tập, cùng pipeline hỏi đáp có trích dẫn. Để đánh giá, dự án xây dựng bộ 60 tình huống trên ba tài liệu PDF, chia thành 15 ca phát triển và 45 ca kiểm thử. Bộ dữ liệu bao gồm câu hỏi tra cứu, đọc bảng và sơ đồ, tính toán, tổng hợp, câu hỏi nối tiếp và trường hợp thiếu căn cứ. Quy trình đánh giá dự kiến xem xét nội dung, trích dẫn và thời gian phản hồi. Tại thời điểm hoàn thiện bản thảo này chưa có báo cáo kết quả chạy được cung cấp, nên chưa thể đưa ra kết luận định lượng về chất lượng hệ thống.
+Chẳng hạn, khi cần kiểm tra một số liệu, người học có thể mở trang được trích dẫn để xem lại tiêu đề bảng, đơn vị đo và ghi chú đi kèm. Khả năng đối chiếu này đặc biệt hữu ích khi các thành viên trong nhóm có cách diễn giải khác nhau về cùng một kết quả.
+
+Bộ đánh giá gồm 60 tình huống trên ba tài liệu PDF, chia thành 15 ca phát triển và 45 ca kiểm thử. Các tác vụ gồm tra cứu, đọc bảng và sơ đồ, tính toán, tổng hợp, hỏi nối tiếp và xử lý trường hợp thiếu căn cứ. Quy trình đánh giá xét nội dung, trích dẫn và thời gian phản hồi. Bản thảo chưa có kết quả thực nghiệm để kết luận định lượng.
 
 > **Cần hoàn thiện trước khi nộp:** Bổ sung kết quả và kết luận từ lượt thực nghiệm đã chốt; kiểm tra độ dài tóm tắt sau khi dàn trang để đạt 1–2 trang theo quy định.
 
@@ -252,71 +254,71 @@ Mã nguồn hiện có thể hiện các chức năng quản lý không gian, t�
 
 ### 1.1.1. Nhu cầu học tập và khai thác tài liệu số
 
-Sự phát triển của tài liệu số tạo điều kiện để người học tiếp cận bài giảng, giáo trình và tài liệu kỹ thuật ở nhiều định dạng và mức độ chi tiết. Tuy nhiên, việc tìm một khái niệm, đối chiếu bảng số liệu hoặc tổng hợp kiến thức từ nhiều trang vẫn đòi hỏi người học đọc, tìm kiếm và ghi chép thủ công. Trong học tập nhóm, các thành viên còn cần chia sẻ nguồn và trao đổi về cùng một nội dung.
+Khi học với tài liệu số, người học thường phải tra cứu khái niệm, đối chiếu bảng số liệu và tổng hợp kiến thức từ nhiều trang. Nếu mỗi thành viên lưu tệp và ghi chép riêng, cả nhóm khó xác định một nhận xét dựa trên tài liệu nào hoặc theo dõi các trao đổi trước đó.
 
-Một công cụ hỗ trợ học tập vì vậy cần tạo điều kiện cho người dùng tổ chức tài liệu theo ngữ cảnh học tập, trao đổi với nhau và nhanh chóng xác định vị trí thông tin trong tài liệu. Đây là bối cảnh hình thành đề tài Mora.
+Mora tổ chức tài liệu và lịch sử hội thoại trong cùng một không gian học tập. Nhờ đó, các thành viên có thể thảo luận trên cùng nguồn và tra lại nội dung khi ôn tập.
 
-Trong môi trường học tập theo nhóm, cùng một bộ tài liệu thường được sử dụng cho nhiều hoạt động: đọc trước bài giảng, thảo luận, làm bài tập và ôn tập. Mỗi hoạt động đòi hỏi một cách tiếp cận khác nhau. Câu hỏi tra cứu trực tiếp cần xác định đoạn hoặc trang có thông tin cụ thể; yêu cầu tổng quan cần xem xét phạm vi rộng hơn; trong khi câu hỏi nối tiếp lại phụ thuộc vào nội dung của các lượt trao đổi trước.
-
-Nếu mỗi thành viên tự lưu tệp và tự ghi chép, nhóm có thể gặp khó khăn trong việc duy trì ngữ cảnh chung: một nhận xét không rõ dựa trên tài liệu nào, câu trả lời không chỉ ra vị trí cần đọc, hoặc các thành viên không thấy cùng lịch sử trao đổi. Vì vậy, tổ chức tài liệu theo không gian học tập và lưu trữ hội thoại là các yêu cầu nghiệp vụ có liên hệ trực tiếp với bài toán hỏi đáp.
+Nhu cầu tra cứu cũng thay đổi theo từng giai đoạn học tập. Trước buổi học, sinh viên có thể cần một bản tổng quan để xác định các chủ đề chính. Khi làm bài tập, họ thường cần tìm chính xác một công thức và điều kiện áp dụng. Đến giai đoạn ôn tập, những câu hỏi từng được thảo luận lại là căn cứ để xác định phần kiến thức cần xem lại.
 
 ### 1.1.2. Hạn chế của phương pháp hỗ trợ hiện có
 
-Mô hình ngôn ngữ lớn có khả năng diễn đạt và trả lời bằng ngôn ngữ tự nhiên, nhưng câu trả lời có thể chứa thông tin không có căn cứ hoặc không phù hợp với tài liệu đang xét. Khi nguồn tài liệu dài, việc đưa toàn bộ nội dung vào ngữ cảnh cũng chịu giới hạn về dung lượng và chi phí. Ngoài ra, câu trả lời không kèm vị trí nguồn khiến người học khó kiểm tra lại.
+Mô hình ngôn ngữ lớn có thể đưa ra câu trả lời đúng về kiến thức chung nhưng khác với định nghĩa trong giáo trình. Việc đưa toàn bộ tài liệu dài vào mô hình còn chịu giới hạn về dung lượng ngữ cảnh và chi phí.
 
-Retrieval-Augmented Generation (RAG) đưa thông tin được truy xuất vào quá trình tạo câu trả lời [1]. Cách tiếp cận này tạo cơ sở để hệ thống chỉ dẫn nguồn, nhưng chất lượng vẫn phụ thuộc vào việc trích xuất, chọn bằng chứng và tổng hợp; trích dẫn không tự bảo đảm câu trả lời đúng.
+Retrieval-Augmented Generation (RAG) đưa thông tin truy xuất được vào quá trình tạo câu trả lời [1]. Trích dẫn giúp người học đối chiếu nguồn, còn độ chính xác phụ thuộc vào quá trình trích xuất, chọn bằng chứng và tổng hợp.
 
-Một câu trả lời có thể đúng về kiến thức chung nhưng không trả lời đúng yêu cầu “theo tài liệu” nếu giáo trình sử dụng cách định nghĩa hoặc thuật ngữ riêng. Trong báo cáo này, câu trả lời có căn cứ được hiểu theo nghĩa vận hành: hệ thống cung cấp thông tin về nguồn đã sử dụng để người đọc kiểm tra; mức độ chính xác vẫn phải được đánh giá riêng.
+Vì vậy, Mora cần cho phép người dùng chọn tài liệu, liên kết từng đoạn trích với trang PDF gốc và thông báo khi nguồn thiếu căn cứ.
 
-Sự phân biệt này ảnh hưởng đến thiết kế. Người dùng cần giới hạn tập tài liệu được sử dụng, còn hệ thống cần duy trì liên kết giữa nội dung đã trích xuất và trang PDF gốc. Khi nguồn không đủ, việc thông báo giới hạn là một hành vi cần được kiểm thử, bởi việc tạo một câu trả lời có vẻ hợp lý nhưng không có bằng chứng có thể gây hiểu nhầm.
+Một trường hợp điển hình là khi giáo trình chỉ trình bày công thức tổng quát, còn đề bài yêu cầu tính một giá trị cụ thể nhưng thiếu dữ kiện. Phản hồi hữu ích trong trường hợp này cần chỉ ra công thức có thể sử dụng, dẫn nguồn và cho biết dữ kiện nào còn thiếu. Nếu tự giả định giá trị đầu vào, hệ thống có thể đưa ra kết quả khiến người học hiểu sai nội dung giáo trình.
 
 ## 1.2. Mục tiêu của đề tài
 
 ### 1.2.1. Mục tiêu về nền tảng học tập
 
-Đề tài hướng đến xây dựng ứng dụng web cho phép người dùng tạo và tham gia không gian học tập, quản lý thành viên, tải tài liệu PDF và trao đổi trong nhóm. Các chức năng này tạo một ngữ cảnh chung để nhóm tổ chức tài liệu và thảo luận. Đề cương ban đầu còn đặt mục tiêu xây dựng ghi chú chung cho các thành viên; mức độ hiện thực mục tiêu này được đối chiếu ở Chương 5.
+Đề tài hướng đến xây dựng ứng dụng web cho phép người dùng tạo và tham gia không gian học tập (Space), quản lý thành viên, tải PDF và thảo luận nhóm. Chương 5 đối chiếu kết quả hiện thực với mục tiêu ghi chú chung trong đề cương.
 
-Mục tiêu sản phẩm có thể được xem xét theo chuỗi hoạt động: người dùng đăng nhập, tham gia Space, tải tài liệu, trao đổi với thành viên, đặt câu hỏi hoặc tạo nội dung ôn tập. Mỗi bước đều phụ thuộc vào việc nhận diện người dùng và duy trì quan hệ giữa dữ liệu với Space. Một chức năng chỉ được coi là hoàn thành theo nghĩa kiểm thử khi luồng thành công và các tình huống không đủ quyền hoặc dữ liệu không sẵn sàng đều được xem xét.
+Kiểm thử cần bao quát cả luồng sử dụng thông thường và các trường hợp thiếu quyền hoặc dữ liệu chưa sẵn sàng.
+
+Chẳng hạn, với cùng một tệp PDF, thành viên trong Space cần theo dõi được trạng thái xử lý sau khi tải lên. Người ngoài Space không được phép đọc nội dung tệp, kể cả khi biết định danh tài liệu. Hai tình huống này giúp kiểm tra đồng thời chức năng quản lý tài liệu và phạm vi chia sẻ của nhóm.
 
 ### 1.2.2. Mục tiêu về trợ lý AI
 
-Trợ lý AI tiếp nhận câu hỏi trong không gian học tập, sử dụng tài liệu thuộc phạm vi được phép để tìm bằng chứng và sinh phản hồi có thông tin nguồn khi phù hợp. Hệ thống đồng thời hỗ trợ tạo bộ ôn tập gồm flashcard và câu hỏi trắc nghiệm từ tài liệu đã chọn.
+Trợ lý AI cần xác định phạm vi câu hỏi, tìm bằng chứng trong các tài liệu được phép truy cập và trả lời kèm nguồn khi phù hợp. Người dùng cũng có thể tạo và sử dụng flashcard, câu hỏi trắc nghiệm từ tài liệu đã chọn trong Space.
 
-Mục tiêu kỹ thuật không giới hạn ở việc gửi toàn bộ văn bản cho mô hình. Pipeline phải xác định thông tin cần tìm, chọn phạm vi phù hợp, thu thập bằng chứng và đưa nguồn cho người dùng. Với tác vụ ôn tập, dữ liệu đầu vào vẫn xuất phát từ tài liệu mà người dùng lựa chọn; sản phẩm cần cho phép xem và sử dụng kết quả trong ngữ cảnh Space.
+Đối với hoạt động ôn tập, flashcard giúp người học tự nhớ lại khái niệm trước khi xem đáp án, còn câu hỏi trắc nghiệm cho phép kiểm tra khả năng phân biệt các phương án. Việc chọn tài liệu đầu vào giúp người học giới hạn nội dung ôn tập theo từng bài hoặc chủ đề đang học.
 
 ### 1.2.3. Mục tiêu đánh giá
 
-Đề tài xây dựng quy trình đánh giá có thể lặp lại với bộ câu hỏi, đáp án và trang bằng chứng tham chiếu. Các khía cạnh cần đo gồm nội dung, trích dẫn, xử lý thiếu căn cứ, khả năng hiểu câu hỏi nối tiếp và thời gian phản hồi. Mục tiêu đo lường không đồng nghĩa với việc các chỉ tiêu đã đạt một ngưỡng cụ thể.
+Đề tài xây dựng quy trình đánh giá có thể lặp lại dựa trên câu hỏi, đáp án và trang tham chiếu. Các tiêu chí gồm nội dung, trích dẫn, cách xử lý câu hỏi nối tiếp và trường hợp thiếu căn cứ, cùng thời gian phản hồi.
 
 ## 1.3. Đối tượng và phạm vi nghiên cứu
 
 ### 1.3.1. Đối tượng nghiên cứu
 
-Đối tượng nghiên cứu gồm tài liệu học tập PDF, nhu cầu học tập cộng tác và các kỹ thuật phân tích tài liệu, biểu diễn ngữ nghĩa, truy xuất thông tin và sinh câu trả lời dựa trên bằng chứng. Đối tượng sử dụng chính là người học cần trao đổi và khai thác tài liệu trong một không gian chung.
+Đề tài nghiên cứu nhu cầu học nhóm và các kỹ thuật phân tích PDF, biểu diễn ngữ nghĩa, truy xuất thông tin và sinh câu trả lời dựa trên bằng chứng.
 
 ### 1.3.2. Phạm vi hệ thống
 
-Phạm vi hiện thực tập trung vào ứng dụng web với frontend, backend và AI Service; tài liệu đầu vào được mô tả trong báo cáo là PDF. Phần đánh giá sử dụng bộ dữ liệu nội bộ gồm ba tệp PDF và các câu hỏi tham chiếu; kết quả trên bộ này không đại diện cho mọi loại tài liệu hoặc mọi nhóm người dùng.
+Hệ thống gồm giao diện web, backend và dịch vụ AI. Mỗi Space xác định phạm vi dữ liệu và quyền truy cập. Bộ đánh giá nội bộ chỉ gồm ba tệp PDF nên kết quả khó khái quát cho mọi loại tài liệu và nhóm người dùng.
 
 > **Cần xác nhận:** Chuyên ngành và các thay đổi phạm vi so với đề cương đã đăng ký, nếu có.
 
-Trong giới hạn của bản thảo, “dựa trên tài liệu” không đồng nghĩa với việc tất cả nội dung trong PDF đều được đọc chính xác. Quá trình chuyển trang thành nội dung văn bản và các bước truy xuất có thể mất thông tin. Báo cáo do đó mô tả cả chuỗi từ dữ liệu đầu vào đến câu trả lời, thay vì chỉ đánh giá riêng mô hình sinh.
-
-Không gian học tập là ranh giới tổ chức dữ liệu và phân quyền trong hệ thống.
+Do quá trình trích xuất và truy xuất có thể làm mất thông tin, đề tài đánh giá toàn bộ quy trình từ đọc PDF đến tạo câu trả lời.
 
 ## 1.4. Phương pháp nghiên cứu
 
 ### 1.4.1. Nghiên cứu lý thuyết và khảo sát
 
-Tác giả nghiên cứu tài liệu về mô hình ngôn ngữ, RAG, tìm kiếm thông tin và đánh giá hệ thống hỏi đáp; đồng thời khảo sát các hướng tiếp cận hỗ trợ làm việc với nguồn tài liệu. Các công trình liên quan được phân tích theo phương pháp, mục tiêu và phạm vi đánh giá.
+Tác giả khảo sát các công trình về mô hình ngôn ngữ, RAG, truy xuất thông tin và đánh giá hệ thống hỏi đáp, từ đó đối chiếu phương pháp, mục tiêu và phạm vi đánh giá.
 
 ### 1.4.2. Phương pháp xây dựng và thực nghiệm
 
-Quá trình thực hiện gồm xác định yêu cầu, phân tích và thiết kế, hiện thực từng thành phần, kiểm thử chức năng và đánh giá thực nghiệm. Mã nguồn, cấu hình và trace được dùng làm căn cứ mô tả luồng xử lý; bộ benchmark được dùng để đánh giá có hệ thống trên các tình huống được chuẩn bị trước.
+Quá trình xây dựng gồm phân tích yêu cầu, thiết kế, hiện thực và kiểm thử từng thành phần. Tác giả đối chiếu mã nguồn, cấu hình và nhật ký xử lý (trace) để mô tả hoạt động của hệ thống.
 
-Đối với phương pháp thực nghiệm, cần tách quá trình phát triển khỏi quá trình đánh giá cuối. Tập dev có thể được dùng để kiểm tra và điều chỉnh, còn tập test được sử dụng sau khi cấu hình đã được chốt. Trước mỗi lượt chạy, cần lưu phiên bản mã nguồn, dữ liệu, cấu hình và điều kiện môi trường; sau đó tổng hợp cả kết quả thành công, thất bại và các ca chưa thể đánh giá.
+Quy trình thực nghiệm dùng tập phát triển (dev) để điều chỉnh và tập kiểm thử (test) để đánh giá sau khi chốt cấu hình. Mỗi lượt chạy cần lưu phiên bản mã nguồn, dữ liệu, cấu hình, môi trường và kết quả của cả các ca thất bại hoặc chưa thể đánh giá.
 
-Quá trình phân tích kết quả không chỉ dừng ở điểm trung bình. Một ca có thể trượt do đọc sai nội dung PDF, thiếu trang trong kết quả truy xuất hoặc bước tổng hợp bỏ qua bằng chứng. Phân loại các nguyên nhân này giúp liên hệ kết quả định lượng với quyết định kỹ thuật.
+Ngoài điểm trung bình, tác giả xem xét lỗi ở từng bước đọc PDF, truy xuất và tổng hợp bằng chứng.
+
+Để xác định nguyên nhân, có thể lần lượt đối chiếu trang PDF gốc, văn bản đã trích xuất, các đoạn được chọn làm ngữ cảnh và câu trả lời cuối cùng. Cách đối chiếu này giúp xác định bước đầu tiên làm mất hoặc sai lệch thông tin, từ đó lựa chọn thành phần cần điều chỉnh.
 
 ## 1.5. Bố cục khóa luận
 
@@ -330,15 +332,15 @@ Khóa luận gồm năm chương: Chương 1 trình bày bài toán và mục ti
 
 Lewis và cộng sự đề xuất kết hợp mô hình sinh với bộ nhớ ngoài được truy xuất để giải quyết các tác vụ cần tri thức [1]. Hướng tiếp cận này tạo cơ sở cho việc đưa nội dung tài liệu vào ngữ cảnh trả lời, song chất lượng đầu ra vẫn phụ thuộc vào cả truy xuất và sinh.
 
-Liu và cộng sự khảo sát khả năng sử dụng ngữ cảnh dài trên các bài toán hỏi đáp nhiều tài liệu và truy xuất giá trị. Nghiên cứu cho thấy hiệu năng của các mô hình được khảo sát có thể giảm khi thông tin liên quan nằm ở giữa ngữ cảnh dài [2]. Kết quả này cho thấy việc đưa nhiều nội dung vào lời nhắc không đồng nghĩa với việc mô hình sử dụng hiệu quả toàn bộ thông tin.
+Trong các thí nghiệm hỏi đáp trên nhiều tài liệu và truy xuất giá trị, Liu và cộng sự ghi nhận hiệu năng của một số mô hình có thể giảm khi thông tin cần tìm nằm giữa ngữ cảnh dài [2].
 
-Ở khía cạnh đánh giá, Ragas đề xuất các phép đo cho nhiều thành phần của hệ thống RAG, gồm chất lượng ngữ cảnh và mức độ câu trả lời bám sát ngữ cảnh [3]. ARES cũng nghiên cứu đánh giá tự động các khía cạnh của RAG, kết hợp bộ đánh giá được điều chỉnh theo tác vụ với dữ liệu gán nhãn để ước lượng chất lượng [4]. Các phương pháp này hỗ trợ phân tích ở quy mô lớn, nhưng cần xem xét dữ liệu, cấu hình và sai số của bộ đánh giá khi diễn giải kết quả.
+Ragas đánh giá chất lượng ngữ cảnh và mức độ câu trả lời bám sát ngữ cảnh [3]. ARES kết hợp bộ đánh giá theo tác vụ với dữ liệu gán nhãn để ước lượng chất lượng RAG [4]. Khi diễn giải kết quả tự động, cần xét dữ liệu, cấu hình và sai số của bộ đánh giá.
 
 ### 2.1.2. So sánh và xác định vấn đề
 
 Các công trình trên tập trung vào những vấn đề bổ sung cho nhau: Lewis và cộng sự nghiên cứu phương pháp kết hợp truy xuất với sinh [1]; Liu và cộng sự phân tích việc sử dụng ngữ cảnh dài [2]; Ragas và ARES tập trung vào đánh giá [3], [4]. Chúng không trực tiếp chứng minh chất lượng hoặc ưu thế của Mora.
 
-Từ các hướng tiếp cận đó, đề tài tập trung tổ chức tài liệu và hội thoại trong không gian học tập chung, kết hợp hỏi đáp theo phạm vi nguồn được chọn và thông tin trích dẫn. Việc đánh giá cần phân biệt chất lượng câu trả lời, tính phù hợp của nguồn và hành vi khi thiếu căn cứ. Bộ đánh giá nội bộ được xây dựng để khảo sát các khía cạnh này trong phạm vi dữ liệu của dự án; chưa có cơ sở khẳng định ưu thế so với hệ thống khác nếu chưa thực hiện đối chứng.
+Mora kết hợp thảo luận nhóm với hỏi đáp có trích dẫn trên các tài liệu được chọn. Bộ đánh giá nội bộ xem xét riêng nội dung, độ phù hợp của nguồn và cách xử lý khi thiếu căn cứ. Việc so sánh với hệ thống khác cần có thực nghiệm đối chứng.
 
 ## 2.2. Cơ sở lý thuyết về Mô hình ngôn ngữ lớn (LLM) và RAG
 
@@ -346,17 +348,17 @@ Từ các hướng tiếp cận đó, đề tài tập trung tổ chức tài li
 
 Mô hình ngôn ngữ lớn sinh phản hồi dựa trên ngữ cảnh và các quy luật đã học từ dữ liệu. Một phản hồi lưu loát vẫn có thể chứa nội dung sai hoặc không được nguồn hỗ trợ. Do đó, trong bài toán học tập theo tài liệu, cần phân biệt tính mạch lạc của câu trả lời với tính đúng đắn và khả năng đối chiếu nguồn.
 
-Về mặt sử dụng, mô hình ngôn ngữ nhận đầu vào gồm chỉ dẫn và ngữ cảnh rồi tạo đầu ra theo xác suất. Điều này cho phép hệ thống diễn đạt lại, tổng hợp hoặc trích xuất theo yêu cầu, nhưng kết quả phụ thuộc vào cách cung cấp thông tin và cấu hình mô hình. Ngữ cảnh dài không tự bảo đảm mô hình sẽ sử dụng đúng mọi chi tiết; hiện tượng này đã được quan sát trong các thí nghiệm hỏi đáp và truy xuất thông tin của Liu và cộng sự [2].
+Mô hình tạo văn bản theo xác suất dựa trên chỉ dẫn và ngữ cảnh. Khả năng khai thác chi tiết phụ thuộc vào cấu hình mô hình và cách bố trí thông tin trong ngữ cảnh [2].
 
-Trong báo cáo, cần phân biệt ít nhất ba loại sai sót: thông tin được sinh không xuất hiện trong bằng chứng; thông tin có trong bằng chứng nhưng được diễn đạt sai hoặc thiếu điều kiện; và thông tin đúng trong bối cảnh khác nhưng không trả lời theo nguồn được yêu cầu. Việc đánh giá một trong các loại trên không thay thế hoàn toàn các loại còn lại.
+Ba dạng lỗi cần phân biệt gồm tự bổ sung thông tin thiếu căn cứ, diễn đạt sai hoặc bỏ sót điều kiện trong bằng chứng và trả lời theo nguồn khác với yêu cầu.
+
+Chẳng hạn, tài liệu có thể nêu một kết quả chỉ đúng trong điều kiện nhiệt độ nhất định. Nếu mô hình giữ nguyên con số nhưng bỏ điều kiện nhiệt độ, câu trả lời đã mở rộng phạm vi áp dụng của kết quả. Việc chấm dựa trên sự xuất hiện của từ khóa hoặc con số khó phát hiện được dạng sai lệch này.
 
 ### 2.2.2. Kiến trúc RAG cơ bản
 
-Trong kiến trúc RAG, dữ liệu nguồn được chuẩn bị để có thể truy xuất; khi nhận câu hỏi, hệ thống chọn thông tin liên quan và đưa thông tin đó vào lời nhắc sinh [1]. Phương pháp này giúp gắn phản hồi với nguồn bên ngoài, nhưng nếu truy xuất thiếu nội dung hoặc dữ liệu đầu vào được phân tích sai, bước sinh vẫn có thể tạo kết quả không đầy đủ.
+RAG gồm hai giai đoạn [1]. Khi chuẩn bị dữ liệu, hệ thống phân tích tài liệu thành các đoạn có thể tìm kiếm và lưu thông tin nguồn để trích dẫn. Khi trả lời, hệ thống chuyển câu hỏi thành truy vấn, truy xuất các đoạn liên quan và chọn ngữ cảnh cho mô hình sinh.
 
-Pipeline RAG thường gồm hai giai đoạn. Ở giai đoạn chuẩn bị, tài liệu được phân tích thành các đơn vị có thể lưu và tìm kiếm. Ở giai đoạn trả lời, câu hỏi được chuyển thành truy vấn, bộ truy xuất trả ứng viên và mô hình sử dụng một phần ứng viên làm ngữ cảnh [1]. Trong ứng dụng có trích dẫn, mỗi đơn vị phải giữ metadata đủ để truy nguyên nguồn.
-
-Sai sót có thể lan truyền qua từng giai đoạn. Một bảng bị chuyển sai thành văn bản làm cho chỉ mục chứa dữ liệu sai; bộ truy xuất có thể tìm đúng đoạn đã sai đó; bước sinh sau cùng lại diễn đạt nhất quán với ngữ cảnh nhưng không đúng PDF. Vì vậy, faithfulness đối với ngữ cảnh và tính đúng đắn đối với tài liệu gốc là hai vấn đề có liên quan nhưng không đồng nhất.
+Ví dụ, nếu quá trình trích xuất làm sai số liệu trong bảng, mô hình có thể lặp lại đúng số liệu đã lập chỉ mục nhưng sai so với PDF gốc. Vì vậy, cần đánh giá riêng mức độ bám sát ngữ cảnh (faithfulness) và độ chính xác so với tài liệu.
 
 > **Vị trí chờ hình:** Sơ đồ tự xây dựng thể hiện tài liệu → phân đoạn/lập chỉ mục → truy xuất theo câu hỏi → mô hình sinh → câu trả lời và nguồn.
 
@@ -364,11 +366,9 @@ Sai sót có thể lan truyền qua từng giai đoạn. Một bảng bị chuy�
 
 ### 2.2.3. Định tuyến truy vấn và kế hoạch tìm bằng chứng
 
-Câu hỏi chi tiết, yêu cầu tổng quan và yêu cầu đọc trang cụ thể đòi hỏi cách chọn ngữ cảnh khác nhau. Định tuyến có thể xác định loại yêu cầu và phạm vi nguồn, sau đó lập kế hoạch tìm kiếm hoặc đọc theo thứ tự. Việc định tuyến cũng cần xử lý câu hỏi nối tiếp và trường hợp chưa xác định được đối tượng đang hỏi.
+Bộ định tuyến xác định loại yêu cầu và phạm vi nguồn để chọn cách tìm kiếm hoặc đọc tài liệu. Một vài đoạn liên quan có thể đủ để giải thích một khái niệm. Tóm tắt toàn văn cần bao quát các phần chính, còn yêu cầu “đọc trang 12” đòi hỏi xác định đúng vị trí.
 
-Định tuyến còn giúp xử lý sự khác nhau giữa “giải thích khái niệm X”, “tóm tắt toàn bộ tài liệu” và “đọc trang 12”. Với câu hỏi chi tiết, một số đoạn liên quan có thể đủ làm căn cứ; với yêu cầu tổng quan, chỉ chọn vài đoạn có điểm tương đồng cao có thể bỏ qua các phần quan trọng. Câu hỏi yêu cầu trang cụ thể đặt thêm ràng buộc về vị trí và thứ tự đọc.
-
-Đối với hội thoại nhiều lượt, từ chỉ định như “phần đó” hoặc “giải thích thêm” cần được liên kết với lịch sử. Nếu lịch sử không xác định được đối tượng, hệ thống cần yêu cầu làm rõ thay vì tự chọn một chủ đề. Việc không có tên tài liệu không phải lúc nào cũng đồng nghĩa với câu hỏi mơ hồ, vì phạm vi có thể đã được người dùng chọn trên giao diện.
+Với câu hỏi nối tiếp như “giải thích thêm phần đó”, hệ thống dựa vào lịch sử hội thoại và tài liệu đã chọn trên giao diện. Nếu vẫn chưa xác định được đối tượng, hệ thống cần hỏi lại.
 
 ## 2.3. Các thuật toán truy xuất thông tin và xếp hạng lại
 
@@ -396,6 +396,8 @@ Với một đoạn d, điểm RRF có thể biểu diễn bằng tổng 1/(k + 
 
 Truy xuất lai hữu ích khi hai phương pháp bổ sung thông tin cho nhau, nhưng cũng có thể đưa thêm ứng viên nhiễu. Do đó, đánh giá phải quan sát tập ứng viên thực tế và kết quả cuối cùng, không mặc định việc kết hợp luôn tốt hơn từng phương pháp riêng lẻ.
 
+Có thể minh họa sự bổ trợ này qua truy vấn “Làm thế nào để giảm thời gian chờ khi tải trang?”. Tìm kiếm ngữ nghĩa có thể nhận ra đoạn mô tả việc giảm độ trễ dù tác giả dùng cách diễn đạt khác. Nếu người học bổ sung một mã lỗi cụ thể vào câu hỏi, tìm kiếm từ khóa lại có lợi thế trong việc xác định những đoạn chứa chính xác mã đó.
+
 > **Vị trí chờ hình:** Sơ đồ hai nhánh dense và BM25, hợp nhất RRF, xếp hạng lại và chọn ngữ cảnh.
 
 *Hình 2.2. Quy trình truy xuất kết hợp. Nguồn: Tác giả, cần bổ sung và xác nhận khi chèn hình.*
@@ -415,6 +417,8 @@ Reranker nhận từng cặp câu hỏi–ứng viên và tạo thứ hạng m�
 Với câu trả lời có nhiều ý, việc chấm đạt nên dựa trên các ý bắt buộc được định nghĩa trước, không chỉ so sánh chuỗi văn bản. Một câu có thể diễn đạt khác đáp án tham chiếu nhưng vẫn đúng nội dung. Ngược lại, câu có một số từ trùng khớp nhưng thiếu điều kiện quan trọng không nên được tính là đầy đủ.
 
 Đối với trích dẫn, cần tách sự hiện diện của một trang liên quan khỏi việc bằng chứng đó thực sự hỗ trợ nội dung được khẳng định. Quy trình benchmark của Mora kiểm tra nhóm trang bằng chứng và phạm vi tài liệu; kiểm tra thủ công vẫn cần thiết cho những trường hợp cần xác minh quan hệ giữa từng ý và nguồn.
+
+Với câu hỏi yêu cầu so sánh hai phương pháp được trình bày ở hai trang khác nhau, mỗi trang có thể chỉ cung cấp căn cứ cho một vế. Khi đó, một trích dẫn đúng vị trí vẫn có thể chưa đủ để kiểm chứng toàn bộ phép so sánh. Việc tổ chức bằng chứng theo nhóm cho phép kiểm tra từng phần thông tin cần thiết cho câu trả lời.
 
 ### 2.4.2. Các độ đo Ragas
 
@@ -471,17 +475,17 @@ Các nhóm chức năng chính gồm quản lý tài khoản; tạo và tham gia
 
 *Bảng 3.1. Các yêu cầu chức năng chính của hệ thống.*
 
-Ngoài luồng chính, hệ thống phải bảo đảm người dùng chỉ tiếp cận dữ liệu nằm trong phạm vi được phép. Thành viên có thể gửi câu hỏi và trao đổi trong Space mà họ được tham gia; các thao tác quản lý cần tuân theo vai trò thực tế của hệ thống. Người quản trị có góc nhìn và quyền quản lý khác với người dùng thông thường.
+Thành viên chỉ được trao đổi và đặt câu hỏi trong Space mà họ có quyền truy cập. Quyền quản lý phụ thuộc vào vai trò của từng người dùng.
 
 Các yêu cầu về tài liệu bao gồm theo dõi trạng thái xử lý và liên hệ kết quả với tệp gốc. Đối với AI, yêu cầu đầu ra không chỉ là một chuỗi văn bản mà còn gồm nguồn, tình trạng có tìm thấy câu trả lời và thông tin phục vụ hiển thị hoặc kiểm tra khi có.
 
 ### 3.1.2. Yêu cầu phi chức năng
 
-Hệ thống cần kiểm tra danh tính và quyền truy cập Space cho API và kênh thời gian thực; bảo vệ cấu hình nhạy cảm tại các dịch vụ; lưu nguồn để người dùng có thể đối chiếu. Thời gian phản hồi và khả năng xử lý tải là các tiêu chí cần đo trong môi trường cụ thể. Các yêu cầu định lượng chưa có số mục tiêu được phê duyệt không được trình bày như cam kết đã đạt.
+Hệ thống cần lưu nguồn để người dùng đối chiếu và kiểm tra quyền truy cập Space trên cả API lẫn kênh thời gian thực. Thời gian phản hồi và khả năng chịu tải cần được đo trong môi trường cụ thể.
 
 > **Cần cung cấp:** Các chỉ tiêu phi chức năng hoặc yêu cầu bảo mật đã được nhóm và giảng viên thống nhất, nếu có.
 
-Bảo mật được xem xét qua xác thực yêu cầu, giới hạn truy cập Space, bảo vệ kết nối giữa các dịch vụ và quản lý bí mật cấu hình. Do WebSocket duy trì kết nối lâu hơn một yêu cầu REST, việc kiểm tra quyền đăng ký kênh cũng cần được mô tả riêng. Các yêu cầu này cần được xác minh bằng kiểm thử trên phiên bản chốt.
+Kiểm thử bảo mật cần xác minh danh tính, quyền đăng ký kênh WebSocket, khả năng bảo vệ kết nối giữa các dịch vụ và cách quản lý thông tin cấu hình nhạy cảm.
 
 Khả năng quan sát bao gồm log trạng thái tài liệu và trace pipeline AI trong môi trường đánh giá. Khả năng bảo trì phụ thuộc vào việc phân định trách nhiệm giữa các dịch vụ và lưu cấu hình tái lập. Không có các yêu cầu định lượng chính thức trong dữ liệu đã cung cấp, vì thế báo cáo không đặt ra ngưỡng tùy ý.
 
@@ -533,9 +537,11 @@ Frontend không trực tiếp gọi AI Service trong kiến trúc mô tả. Back
 
 ### 3.2.2. Vai trò và ranh giới dịch vụ
 
-Backend tập trung vào danh tính, quyền, nghiệp vụ Space và lưu vết hội thoại. AI Service đóng gói các thành phần đặc thù như phân tích PDF, embedding, truy xuất và sinh câu trả lời. Việc chia thành dịch vụ cho phép các thành phần có môi trường và thư viện phù hợp, đồng thời tạo thêm yêu cầu về cấu hình kết nối và xử lý lỗi giữa dịch vụ.
+Backend quản lý danh tính, phân quyền, nghiệp vụ Space và lịch sử hội thoại. AI Service phụ trách phân tích PDF, tạo embedding, truy xuất và sinh câu trả lời. Mỗi dịch vụ có thể dùng môi trường và thư viện riêng.
 
-Việc phân chia dịch vụ cũng tạo ra các điểm lỗi bổ sung: backend có thể truy cập cơ sở dữ liệu nhưng không kết nối được AI, hoặc AI có thể không truy cập được dịch vụ embedding và kho vector. Giao diện cần phản ánh trạng thái hoặc lỗi phù hợp, còn log vận hành cần đủ thông tin để xác định thành phần gặp lỗi mà không tiết lộ bí mật.
+Cách phân chia này thể hiện rõ trong một lượt hỏi đáp. Backend xác định người gửi có quyền sử dụng những tài liệu nào trong Space. Trên phạm vi đó, dịch vụ AI lựa chọn các đoạn phù hợp với câu hỏi. Sau khi nhận phản hồi, backend lưu kết quả vào đúng cuộc hội thoại để các thành viên có thể tiếp tục trao đổi.
+
+Khi kết nối tới AI Service, dịch vụ embedding hoặc kho vector gặp lỗi, giao diện cần thông báo trạng thái cho người dùng. Nhật ký vận hành cần chỉ rõ thành phần gặp lỗi và bảo mật thông tin nhạy cảm.
 
 Trong môi trường local, Docker Compose mô tả các dịch vụ và mạng cần thiết. Sơ đồ triển khai thực tế chỉ được đưa vào báo cáo sau khi đối chiếu với môi trường mà nhóm đã vận hành.
 
@@ -574,21 +580,23 @@ Việc thay đổi mô hình embedding có thể làm vector cũ không còn tư
 
 Backend lưu thông tin tài liệu và nội dung theo trang trong cơ sở dữ liệu quan hệ, trong khi kho tệp giữ PDF gốc và Qdrant giữ dữ liệu truy xuất vector. Thông tin định danh Space, tài liệu và trang được sử dụng xuyên suốt khi chọn bằng chứng và tạo phản hồi.
 
+Có thể xem xét vai trò của từng định danh qua trường hợp hai giáo trình trong cùng Space đều có bảng số liệu ở trang 12. Số trang chỉ có ý nghĩa khi đi kèm định danh tài liệu. Khi người dùng chọn một trích dẫn, giao diện cần dùng cả hai thông tin để mở đúng tệp và chuyển đến vị trí cần kiểm tra.
+
 ## 3.4. Thiết kế kiến trúc Chatbot định tuyến đa chiến lược (Routed RAG Pipeline)
 
 ### 3.4.1. Định tuyến ý định và xác định phạm vi tài liệu
 
-Router sử dụng câu hỏi, lịch sử và tóm tắt để quyết định yêu cầu cần tài liệu (RAG) hay thuộc nhóm hội thoại chung (GENERAL). Với RAG, hệ thống xác định phạm vi targeted, overview hoặc page, cũng như tài liệu và phạm vi trang liên quan. Đây là các thuộc tính phạm vi của luồng RAG, còn yêu cầu làm rõ được xử lý theo tình huống.
-
-Các quyết định của router nên được đọc như các thuộc tính có liên hệ, không phải các hệ thống độc lập. Intent quyết định có đi theo luồng dựa vào nguồn hay không; phạm vi xác định kiểu tài liệu cần xét; kế hoạch xác định những việc tìm hoặc đọc cụ thể. Một câu hỏi có thể yêu cầu xử lý qua nhiều bước trong cùng một intent RAG.
+Router dựa vào câu hỏi, lịch sử và bản tóm tắt hội thoại để phân biệt hội thoại chung (GENERAL) với hỏi đáp theo tài liệu (RAG). Với RAG, router xác định tài liệu, khoảng trang và phạm vi xử lý gồm tra cứu chi tiết (targeted), tổng quan (overview) hoặc đọc theo trang (page).
 
 Ví dụ, yêu cầu “tìm định nghĩa X” phù hợp với phạm vi chi tiết, còn “tóm tắt trang 5 đến 10” có ràng buộc trang. Nếu câu hỏi tiếp theo là “giải thích thêm”, nội dung lịch sử giúp xác định đối tượng; nếu lịch sử không đủ thì hệ thống cần hỏi rõ.
 
 ### 3.4.2. Lập kế hoạch và thu thập bằng chứng
 
-Kế hoạch bằng chứng gồm tối đa bốn tác vụ search hoặc read. Search phục vụ tìm chi tiết; read phục vụ đọc theo phạm vi hoặc tổng hợp. Hệ thống có thể yêu cầu làm rõ khi đối tượng hoặc phạm vi chưa xác định; với câu hỏi nối tiếp, truy vấn có thể được diễn giải lại dựa trên ngữ cảnh. Giới hạn về thời gian và lượng nội dung đọc được dùng để kiểm soát xử lý.
+Mỗi kế hoạch gồm tối đa bốn tác vụ tìm chi tiết (search) hoặc đọc theo phạm vi (read). Hệ thống có thể diễn giải lại câu hỏi nối tiếp dựa trên lịch sử hoặc yêu cầu làm rõ nếu chưa xác định được đối tượng và phạm vi.
 
-Một kế hoạch gồm nhiều tác vụ cho phép phân rã câu hỏi cần nhiều bằng chứng. Chẳng hạn, khi so sánh hai thuộc tính, từng vế có thể được tìm riêng trước khi tổng hợp. Quy trình thực tế còn có giới hạn về số tác vụ, thời gian, lượng nội dung và số nhóm đọc để tránh một lượt yêu cầu sử dụng tài nguyên không giới hạn.
+Ngoài số tác vụ, quy trình còn giới hạn thời gian, lượng nội dung và số nhóm đọc để kiểm soát tài nguyên.
+
+Ví dụ, người học có thể yêu cầu so sánh kết quả của hai thí nghiệm được mô tả ở các phần khác nhau trong giáo trình. Nếu chỉ tìm theo cụm từ chung, các đoạn có thứ hạng cao có thể tập trung vào một thí nghiệm. Việc tìm riêng theo tên từng thí nghiệm giúp kiểm tra xem đã có số liệu cho cả hai bên hay chưa trước khi tổng hợp.
 
 Khi phạm vi quá rộng hoặc thông tin không đủ, một phản hồi nêu giới hạn giúp người dùng thu hẹp yêu cầu. Đây cũng là hành vi cần ghi nhận khi đánh giá, thay vì mặc định mọi câu trả lời ngắn đều là lỗi.
 
@@ -608,13 +616,15 @@ Trong đánh giá, các ca có nhiều nhóm bằng chứng cần xét đủ cá
 
 Bước tổng hợp nhận câu hỏi và các đoạn bằng chứng để tạo phản hồi cùng thông tin nguồn. Thành phần đánh giá kiểm tra tính bám sát bằng chứng, độ đầy đủ và nhất quán số liệu; hệ thống có thể thử lại hoặc trả thông báo giới hạn khi không đủ căn cứ. Với hội thoại GENERAL, phản hồi không nhất thiết dựa trên tài liệu.
 
-Trích dẫn gồm định danh và thông tin vị trí nguồn; bước kiểm tra nguồn trong mã có nhiệm vụ đối chiếu trích dẫn với bằng chứng được chọn. Tuy nhiên, sự khớp vị trí hoặc đoạn trích chưa thay thế việc đánh giá ý nghĩa: người đọc vẫn cần xem bằng chứng có thực sự hỗ trợ kết luận và các điều kiện kèm theo hay không.
+Hệ thống đối chiếu định danh và vị trí trong trích dẫn với bằng chứng đã chọn. Ngay cả khi vị trí khớp, người đọc vẫn cần kiểm tra xem nội dung có hỗ trợ kết luận và các điều kiện kèm theo hay không.
 
 Thành phần đánh giá sau tổng hợp có thể phát hiện thiếu ý, nội dung không được hỗ trợ hoặc sai lệch số liệu. Việc dùng mô hình để đánh giá một mô hình khác cũng có sai số; kết quả này là một lớp kiểm tra trong pipeline, không phải chứng nhận tính đúng tuyệt đối.
 
 ### 3.4.5. Quản lý lịch sử hội thoại
 
 Backend lưu câu hỏi, phản hồi và metadata liên quan, đồng thời phát sự kiện tới các thành viên qua WebSocket. Lịch sử gần đây và tóm tắt hội thoại được dùng để xử lý các lượt tiếp theo; backend cập nhật tóm tắt theo chu kỳ được cấu hình trong mã nguồn.
+
+Trong hội thoại nhóm, chủ đề có thể thay đổi giữa hai lượt hỏi AI. Chẳng hạn, sau khi nhóm chuyển từ thảo luận chương đầu sang một bảng ở chương sau, cụm từ “kết quả trên” có thể chỉ bảng vừa được đề cập. Khi kiểm thử câu hỏi nối tiếp, cần xem xét cả thứ tự tin nhắn và phạm vi tài liệu mà người dùng đang chọn.
 
 ## 3.5. Thiết kế cơ sở dữ liệu
 
@@ -669,7 +679,7 @@ sequenceDiagram
 
 *Hình 3.6. Trình tự xử lý tài liệu; tác giả tổng hợp từ mã nguồn.*
 
-Về xử lý lỗi, trình tự thực tế phải cho phép phân biệt lỗi lưu tệp, lỗi phân tích trang và lỗi lập chỉ mục. Người dùng nhìn thấy trạng thái tổng quát, trong khi người vận hành cần log phù hợp để tìm bước thất bại. Việc chạy lại cần được thực hiện theo quy trình hệ thống hỗ trợ, không giả định mọi trạng thái đều có thể phục hồi tự động.
+Giao diện hiển thị trạng thái tổng quát, còn nhật ký cần phân biệt lỗi lưu tệp, phân tích trang và lập chỉ mục. Khả năng chạy lại phụ thuộc vào cơ chế phục hồi của từng bước.
 
 ### 3.6.2. Hỏi đáp AI theo tài liệu
 
@@ -698,7 +708,7 @@ sequenceDiagram
 
 *Hình 3.7. Trình tự hỏi đáp AI; sơ đồ giản lược theo mã nguồn.*
 
-Một lượt hỏi đáp có hai kênh kết quả liên quan: lời gọi API khởi tạo yêu cầu và sự kiện hội thoại được phát tới client trong Space. Các kiểm tra danh tính và thành viên phải được thực hiện ở backend trước khi sử dụng dữ liệu hoặc phát sự kiện. Sơ đồ giản lược không thể hiện mọi bước tổng hợp, kiểm tra và dự phòng; các bước này được phân tích ở mục 3.4.
+API khởi tạo lượt hỏi đáp, còn các sự kiện hội thoại cập nhật kết quả cho thành viên trong Space. Backend phải xác thực người dùng và kiểm tra tư cách thành viên trước khi truy cập dữ liệu hoặc phát sự kiện. Mục 3.4 trình bày các bước tổng hợp, kiểm tra và dự phòng.
 
 ### 3.6.3. Trao đổi nhóm và tạo bộ ôn tập
 
@@ -746,7 +756,7 @@ Cấu hình local sử dụng Docker Compose để điều phối frontend, back
 
 > **Cần cung cấp ảnh:** Màn hình đăng nhập; danh sách Space; giao diện một Space và quản lý thành viên. Dùng dữ liệu minh họa không nhạy cảm.
 
-Luồng sử dụng bắt đầu khi người dùng xác thực và truy cập danh sách Space. Một Space cung cấp phạm vi cho tài liệu và cuộc hội thoại, qua đó kết nối các chức năng vốn có thể tồn tại rời rạc. Khi mô tả ảnh giao diện, cần chú thích thao tác chính và mối liên hệ với yêu cầu chức năng, tránh chỉ liệt kê các thành phần trên màn hình.
+Sau khi đăng nhập, người dùng chọn Space để truy cập tài liệu và lịch sử thảo luận của nhóm.
 
 > **Vị trí chờ hình:** Ảnh màn hình đăng nhập sử dụng tài khoản minh họa, không lộ mật khẩu.
 
@@ -766,7 +776,7 @@ Người dùng tải PDF vào Space và theo dõi quá trình xử lý trước 
 
 > **Cần cung cấp ảnh:** Tải PDF, danh sách tài liệu kèm trạng thái và giao diện xem một tài liệu có số trang.
 
-Ảnh minh họa cần thể hiện mối liên hệ giữa tài liệu được tải và trạng thái hiện tại. Một ảnh tài liệu READY chỉ chứng minh trạng thái ở thời điểm chụp, không chứng minh mọi PDF đều xử lý thành công. Nếu trình bày ví dụ bảng hoặc sơ đồ, nên đặt ảnh trang PDF gốc cạnh nội dung hệ thống sử dụng để người đọc dễ đối chiếu.
+Ảnh minh họa cần cho thấy trạng thái xử lý của từng tệp. Với bảng hoặc sơ đồ, nên đặt trang PDF gốc cạnh nội dung đã trích xuất để đối chiếu.
 
 > **Vị trí chờ hình:** Ảnh màn hình tải tệp hoặc danh sách tài liệu có trạng thái xử lý.
 
@@ -778,11 +788,13 @@ Người dùng tải PDF vào Space và theo dõi quá trình xử lý trước 
 
 ### 4.2.3. Chat nhóm và hỏi đáp AI
 
-Giao diện hỗ trợ tin nhắn giữa các thành viên và đặt câu hỏi cho AI. Khi có nguồn phù hợp, câu trả lời chứa thông tin tài liệu và trang để người học đối chiếu; luồng trao đổi sử dụng WebSocket để cập nhật cho các thành viên. Mã nguồn giao diện có xử lý mở tài liệu tương ứng khi chọn trích dẫn và chuyển trình xem PDF đến trang được chỉ định; hành vi này cần được minh chứng bằng kiểm thử và ảnh chụp phiên bản triển khai.
+WebSocket cập nhật tin nhắn nhóm và phản hồi của AI trong Space. Khi người dùng chọn trích dẫn, giao diện mở PDF tại trang tương ứng. Cần xác minh thao tác này bằng kiểm thử và ảnh chụp phiên bản triển khai.
+
+Để kiểm tra trọn vẹn thao tác đối chiếu nguồn, có thể chọn một câu hỏi về bảng số liệu trong tài liệu nhiều trang. Sau khi nhận phản hồi, người dùng mở trích dẫn và kiểm tra tên tệp, số trang, hàng và cột chứa giá trị được nêu. Qua đó có thể phân biệt lỗi điều hướng của trình xem PDF với lỗi chọn bằng chứng của dịch vụ AI.
 
 > **Cần cung cấp ảnh:** Hội thoại nhóm; câu hỏi AI cùng câu trả lời có trích dẫn; ví dụ mở nguồn hoặc trang trích dẫn nếu phiên bản triển khai hỗ trợ.
 
-Nên chọn ví dụ có câu hỏi, câu trả lời và ít nhất một vị trí nguồn có thể đọc được. Ảnh cần cho thấy đủ ngữ cảnh để người đọc biết đang truy vấn tài liệu nào, nhưng không được chứa thông tin tài khoản, tài liệu riêng tư hoặc khóa truy cập. Với câu hỏi thiếu căn cứ, một ví dụ bổ sung giúp thể hiện hành vi nêu giới hạn.
+Ví dụ minh họa cần thể hiện câu hỏi, câu trả lời, vị trí nguồn và trường hợp thiếu căn cứ. Ảnh chụp cần ẩn thông tin tài khoản, tài liệu riêng tư và khóa truy cập.
 
 > **Vị trí chờ hình:** Ảnh cuộc hội thoại nhóm với dữ liệu minh họa.
 
@@ -841,7 +853,7 @@ Bộ đánh giá nội bộ gồm ba PDF: `doc_slide.pdf` 57 trang, `doc_table.p
 
 > **Cần cung cấp:** Nguồn gốc và quyền sử dụng ba tài liệu; xác nhận bộ câu hỏi, đáp án và trang nguồn đã được người thứ hai rà soát.
 
-Sự phân chia dev/test có vai trò ngăn việc dùng cùng một tập vừa điều chỉnh vừa báo cáo kết quả cuối. Sau khi khảo sát tập dev, cần chốt cấu hình và tránh điều chỉnh theo kết quả của từng câu test. Nếu buộc phải thay đổi hệ thống sau khi đã xem test, báo cáo cần nêu rõ việc đó và xem xét một tập đánh giá độc lập khác.
+Chỉ dùng tập dev để điều chỉnh cấu hình. Nếu thay đổi hệ thống sau khi xem kết quả test, cần ghi rõ thay đổi và cân nhắc đánh giá lại trên một tập độc lập.
 
 Các nhóm trong bảng là phân loại tác vụ của dataset, không phải nhãn định tuyến bắt buộc của router. Một ca tổng hợp có thể cần nhiều nguồn; một ca đọc bảng có thể đồng thời yêu cầu tính toán. Phân nhóm giúp phân tích kết quả nhưng không mô tả đầy đủ mọi đặc điểm của câu hỏi.
 
@@ -851,11 +863,11 @@ Các nhóm trong bảng là phân loại tác vụ của dataset, không phải 
 
 ### 4.3.2. Kịch bản và tiêu chí đánh giá
 
-Sau khi chốt cấu hình, chuẩn bị Space và tải ba PDF đến trạng thái READY; xác minh phiên bản dataset và corpus, bật thu thập trace và chạy tập test. Runner gửi yêu cầu qua API, lưu câu trả lời, trích dẫn, thời gian và trace; các ca nối tiếp sử dụng lịch sử chuẩn. Nhóm bằng chứng bắt buộc được kiểm tra theo trang tương ứng và phạm vi tài liệu đã chọn.
+Trước khi chạy, cần kiểm tra phiên bản bộ dữ liệu và ba tệp PDF, tải chúng vào Space và đợi trạng thái READY. Sau khi chạy dev và chốt cấu hình, bật thu thập trace rồi chạy test. Runner gửi câu hỏi qua API, dùng lịch sử chuẩn cho các câu nối tiếp và lưu câu trả lời, trích dẫn, độ trễ cùng trace. Mỗi nhóm bằng chứng bắt buộc được đối chiếu theo trang và phạm vi tài liệu đã chọn.
 
 Kết quả cần báo tách biệt số câu đúng nội dung, đúng trích dẫn, đạt đồng thời cả hai và số câu thiếu căn cứ được xử lý phù hợp. Ragas có thể được chạy bổ sung; phải nêu số mẫu được chấm và phương pháp xử lý mẫu lỗi.
 
-Quy trình đề xuất gồm: xác nhận tính toàn vẹn PDF và dataset; chuẩn bị môi trường và Space; kiểm tra trạng thái READY; chốt model và cấu hình; chạy dev để phát hiện lỗi vận hành; chốt phiên bản; sau đó chạy test và lưu toàn bộ artifact. Đối với câu hỏi nối tiếp, runner cung cấp lịch sử chuẩn để các lượt được đánh giá trên cùng ngữ cảnh.
+Theo phân bố ở Bảng 4.1, tập test có 8 ca thiếu căn cứ và 37 ca có đáp án. Với 37 ca có đáp án, việc thống kê riêng các trường hợp đúng nội dung nhưng sai trích dẫn giúp nhận diện những phản hồi khó kiểm chứng. Với 8 ca còn lại, cần xem hệ thống có nhận ra giới hạn của nguồn và tránh đưa ra kết luận vượt quá dữ liệu hay không.
 
 Khi tổng hợp, mẫu số phải tương ứng với từng loại ca. Ca không có kết quả judge, lỗi request hoặc thiếu trace cần được báo riêng. Với đánh giá trích dẫn theo nhóm bằng chứng, cần nêu quy tắc chấp nhận các trang tương đương và cách xử lý trang trích thêm theo đúng phiên bản benchmark.
 
@@ -908,7 +920,9 @@ Các lỗi có thể phát sinh ở nhiều giai đoạn: trang PDF được ph�
 
 > **Cần cung cấp:** Các ca chưa đạt kèm câu hỏi, câu trả lời, nguồn kỳ vọng, nguồn thực tế và trace.
 
-Một mẫu phân tích lỗi nên ghi: mã ca, câu hỏi, nguồn và trang kỳ vọng, kết quả hệ thống, bước đầu tiên không còn đủ bằng chứng, và giả thuyết nguyên nhân. Ví dụ, nếu văn bản trang gốc đã được trích xuất đúng nhưng không xuất hiện trong tập ứng viên, hướng điều tra là truy xuất hoặc bộ lọc; nếu nguồn được chọn đầy đủ mà câu trả lời sai, cần điều tra tổng hợp và đánh giá.
+Mỗi ca lỗi cần ghi mã ca, câu hỏi, nguồn và trang kỳ vọng, kết quả thực tế, bước đầu tiên thiếu bằng chứng và giả thuyết nguyên nhân. Nếu trang đã trích xuất đúng nhưng vắng trong tập ứng viên, cần kiểm tra bộ lọc và truy xuất. Nếu đủ nguồn mà câu trả lời vẫn sai, cần kiểm tra bước tổng hợp và đánh giá.
+
+Đối với câu hỏi tính toán, cần đối chiếu thêm các giá trị đầu vào, đơn vị và phép tính. Chẳng hạn, nếu câu trả lời chênh lệch một nghìn lần so với đáp án, có thể kiểm tra xem tiêu đề bảng có quy định đơn vị là nghìn đồng hay không. Sau đó, trace giúp xác định đơn vị bị bỏ sót khi đọc bảng, khi chọn đoạn hay khi diễn giải kết quả.
 
 Phân tích theo quy trình này tránh gán tất cả lỗi cho mô hình ngôn ngữ. Các giả thuyết chỉ trở thành kết luận khi được xác nhận bằng trace, dữ liệu đầu vào và thử nghiệm liên quan.
 
@@ -926,17 +940,19 @@ Bộ 45 ca test và ba PDF chỉ phản ánh một phạm vi dữ liệu giới 
 
 ### 5.1.1. Kết quả đạt được
 
-Dựa trên mã nguồn và tài liệu dự án, Mora được xây dựng với các thành phần ứng dụng web, backend nghiệp vụ và dịch vụ AI; các chức năng được mô tả gồm quản lý Space, tài liệu PDF, trao đổi nhóm, hỏi đáp và bộ ôn tập. Kết luận về chất lượng và mức độ hoạt động phải được hoàn thiện bằng kiểm thử và số liệu thực tế.
+Mora gồm giao diện web, backend và dịch vụ AI. Các chức năng chính gồm quản lý Space và tài liệu PDF, thảo luận nhóm, hỏi đáp có trích dẫn và tạo bộ ôn tập.
 
 ### 5.1.2. Mức độ đáp ứng mục tiêu
 
-Mã nguồn thể hiện các thành phần phục vụ không gian học tập, tài liệu chung và hỏi đáp có trích dẫn theo mục tiêu đề cương. Đề cương còn đặt mục tiêu soạn thảo ghi chú chung và đồng bộ giữa các thành viên; trong các thành phần mã nguồn được rà soát chưa thấy chức năng Shared Notes tương ứng, do đó chưa thể coi mục tiêu này đã hoàn thành. Cần kiểm thử chức năng và thực nghiệm theo Chương 4 để xác nhận mức độ đáp ứng; hiện chưa đủ số liệu để kết luận về các tiêu chí định lượng.
+Mã nguồn đã thể hiện các chức năng học nhóm và hỏi đáp theo tài liệu. Tuy nhiên, quá trình rà soát chưa xác nhận được chức năng soạn thảo và đồng bộ ghi chú chung (Shared Notes) trong đề cương. Mức độ đáp ứng các mục tiêu còn lại cần được xác minh qua kiểm thử và thực nghiệm ở Chương 4.
 
 > **Cần cung cấp:** Kết quả kiểm thử chức năng và bảng đối chiếu mục tiêu đã được tác giả xác nhận.
 
 ## 5.2. Hạn chế của đề tài
 
-Chức năng soạn thảo và đồng bộ ghi chú chung trong đề cương ban đầu chưa được xác nhận trong phiên bản mã nguồn được rà soát. Các giới hạn khác cần được đánh giá trên kết quả thực tế, bao gồm chất lượng phân tích PDF phức tạp, khả năng tìm đủ bằng chứng, độ trễ và chi phí gọi mô hình. Bộ dữ liệu đánh giá hiện có cũng chưa đủ để khái quát cho mọi lĩnh vực, ngôn ngữ và dạng tài liệu.
+Bộ đánh giá gồm ba PDF nên chưa đại diện cho nhiều lĩnh vực, ngôn ngữ và dạng tài liệu. Chất lượng xử lý PDF phức tạp, độ đầy đủ của bằng chứng, độ trễ và chi phí gọi mô hình vẫn cần được đo lường.
+
+Một giới hạn khác nằm ở cách đánh giá câu hỏi nối tiếp. Việc dùng lịch sử chuẩn giúp so sánh các lần chạy trong cùng điều kiện, nhưng chưa phản ánh đầy đủ tình huống một câu trả lời sai ở lượt trước ảnh hưởng đến các lượt sau. Để khảo sát tác động này, cần đánh giá thêm các cuộc hội thoại liên tục với phản hồi thực tế của hệ thống.
 
 ## 5.3. Hướng phát triển trong tương lai
 
@@ -950,9 +966,9 @@ Các hướng phát triển gồm xây dựng chức năng ghi chú chung với 
 
 ### 5.3.3. Tối ưu vận hành và đánh giá
 
-Nghiên cứu tối ưu thời gian phản hồi và chi phí, mở rộng bộ câu hỏi độc lập, theo dõi chất lượng giữa các phiên bản và khảo sát mô hình khác khi có đủ điều kiện thực nghiệm.
+Cần theo dõi chất lượng, độ trễ và chi phí qua từng phiên bản. Khi thử mô hình mới, cần đánh giá thêm tác động đến bảo mật dữ liệu.
 
-Một hướng mở rộng là xây dựng tập kiểm thử bổ sung từ lĩnh vực khác và yêu cầu người thứ hai rà soát nhãn. So sánh các biến thể pipeline, chẳng hạn tắt reranking hoặc thay đổi chiến lược truy xuất, chỉ có giá trị khi giữ các điều kiện còn lại ổn định và lưu kết quả từng lượt. Việc khảo sát mô hình khác cũng cần tính cả chi phí, độ trễ và tác động đến bảo mật dữ liệu.
+Có thể bổ sung câu hỏi từ lĩnh vực khác và nhờ người thứ hai rà soát nhãn. Khi thử tắt bước xếp hạng lại hoặc thay đổi chiến lược truy xuất, cần giữ ổn định các điều kiện còn lại và lưu kết quả từng lượt.
 
 # TÀI LIỆU THAM KHẢO
 

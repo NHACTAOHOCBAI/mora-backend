@@ -36,7 +36,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private static final Pattern SPACE_TOPIC_PATTERN = Pattern.compile("^/topic/spaces/(\\d+)(/.*)?$");
 
     @Override
-    public Message<?> preSend(Message<?> message, MessageChannel channel) {
+    public Message<?> preSend(Message<?> message, MessageChannel messageChannel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (accessor == null) {
             return message;
@@ -77,6 +77,13 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             }
         }
 
+        String channel = accessor.getDestination();
+        if (channel != null && (channel.startsWith("/queue") || channel.startsWith("/user/"))) {
+            if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand())
+                    || !"/user/queue/notifications".equals(channel) || accessor.getUser() == null) {
+                throw new SecurityException("Private notifications require an authenticated subscription");
+            }
+        }
         if (StompCommand.SEND.equals(accessor.getCommand())) {
             String destination = accessor.getDestination();
             if (destination != null && SPACE_TOPIC_PATTERN.matcher(destination).matches()
