@@ -104,6 +104,9 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional(readOnly = true)
     public List<Document> getDocumentsBySpace(Long spaceId) {
+        User user = userService.getCurrentUser();
+        Space space = spaceRepository.findById(spaceId).orElseThrow(() -> new AppException(ErrorCode.SPACE_NOT_FOUND));
+        if (getUserRole(space, user) == null) throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
         return documentRepository.findBySpaceId(spaceId);
     }
 
