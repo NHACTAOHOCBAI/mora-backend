@@ -134,16 +134,20 @@ class NotificationInboxTest {
         var plan = com.mora.backend.model.dto.response.EntitlementResponse.builder()
             .periodStartedAt(java.time.LocalDateTime.now()).tokenLimit(100).tokensUsed(80).build();
         when(billing.getEntitlement(any())).thenReturn(plan);
-        delivery.quota(guest.getId());
+        delivery.quota(guest.getId(), 100);
         plan.setTokensUsed(90);
-        delivery.quota(guest.getId());
+        delivery.quota(guest.getId(), 100);
         assertEquals(1, inbox.unread());
         plan.setTokensUsed(120);
-        delivery.quota(guest.getId());
+        delivery.quota(guest.getId(), 100);
         assertEquals(2, inbox.unread());
         plan.setPeriodStartedAt(plan.getPeriodStartedAt().plusMonths(1));
-        delivery.quota(guest.getId());
+        delivery.quota(guest.getId(), 100);
         assertEquals(3, inbox.unread());
+        plan.setPeriodStartedAt(plan.getPeriodStartedAt().plusMonths(1));
+        plan.setTokensUsed(91);
+        delivery.quota(guest.getId(), 1);
+        assertEquals(3, inbox.unread(), "Do not replay a threshold crossed while muted");
     }
 
     @Test void acceptedInviteShowsActorAndDestinationOnlyWhileAccessible() {

@@ -11,9 +11,8 @@ import jakarta.annotation.PostConstruct;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Function;
+import java.time.Instant;
+import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
@@ -39,51 +38,35 @@ public class JwtTokenProvider {
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
-    public String extractUserId(String token) {
-        Claims claims = extractAllClaims(token);
-        if (!Integer.valueOf(2).equals(claims.get("tokenVersion", Integer.class))) {
-            throw new IllegalArgumentException("Please sign in again");
+    public record Token(String userId, UUID sessionId, long credentialVersion, Instant expiry) {
+        public boolean matches(UserDetails details) {
+            return details instanceof AccountPrincipal account && account.isEnabled()
+                    && userId.equals(account.getUsername()) && credentialVersion == account.getCredentialVersion()
+                    && expiry.isAfter(Instant.now());
         }
+    }
+
+    public Token parse(String token) {
+        Claims claims = extractAllClaims(token);
+        if (!Integer.valueOf(3).equals(claims.get("tokenVersion", Integer.class)))
+            throw new IllegalArgumentException("Please sign in again");
         Long.parseLong(claims.getSubject());
-        return claims.getSubject();
+        return new Token(claims.getSubject(), UUID.fromString(claims.get("sid", String.class)),
+                claims.get("credentialVersion", Number.class).longValue(), claims.getExpiration().toInstant());
     }
 
-    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = extractAllClaims(token);
-        return claimsResolver.apply(claims);
-    }
+    public long lifetime() { return jwtExpiration; }
 
-    public String generateToken(UserDetails userDetails) {
-        return generateToken(new HashMap<>(), userDetails);
-    }
-
-    public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
+    public String generateToken(UUID sessionId, AccountPrincipal account) {
         return Jwts.builder()
-                .claims(extraClaims)
-                .claim("tokenVersion", 2)
-                .claim("credentialVersion", userDetails instanceof AccountPrincipal account ? account.getCredentialVersion() : 0)
-                .subject(userDetails.getUsername())
-                .issuedAt(new Date(System.currentTimeMillis()))
+                .claim("sid", sessionId.toString())
+                .claim("tokenVersion", 3)
+                .claim("credentialVersion", account.getCredentialVersion())
+                .subject(account.getUsername())
+                .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpiration))
                 .signWith(getSigningKey())
                 .compact();
-    }
-
-    public boolean isTokenValid(String token, UserDetails userDetails) {
-        final String userId = extractUserId(token);
-        Number claim = extractClaim(token, claims -> claims.get("credentialVersion", Number.class));
-        long tokenVersion = claim == null ? 0 : claim.longValue();
-        long currentVersion = userDetails instanceof AccountPrincipal account ? account.getCredentialVersion() : 0;
-        return userDetails.isEnabled() && userId.equals(userDetails.getUsername())
-                && tokenVersion == currentVersion && !isTokenExpired(token);
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
     }
 
     private Claims extractAllClaims(String token) {

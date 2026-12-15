@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "users")
+@org.hibernate.annotations.DynamicUpdate
 @Data
 @Builder
 @NoArgsConstructor
@@ -81,6 +82,7 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+    private LocalDateTime emailVerifiedAt;
 
     @UpdateTimestamp
     @Column(name = "updated_at")

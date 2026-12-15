@@ -1,0 +1,183 @@
+package com.mora.backend.service;
+
+import com.mora.backend.model.entity.*;
+import com.mora.backend.repository.*;
+import com.mora.backend.security.*;
+import com.mora.backend.exception.AppException;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mail.*;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.mockito.ArgumentCaptor;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.net.URI;
+import java.net.http.*;
+import java.time.Instant;
+import javax.imageio.ImageIO;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={
+    "spring.datasource.url=jdbc:h2:mem:settings;DB_CLOSE_DELAY=-1",
+    "spring.datasource.username=sa", "spring.datasource.password=", "spring.datasource.driver-class-name=org.h2.Driver",
+    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+    "spring.jpa.hibernate.ddl-auto=create-drop", "spring.sql.init.mode=never",
+    "r2.public-url=https://cdn.example.org", "password-recovery.enabled=true", "management.health.mail.enabled=false",
+    "password-recovery.from=test@example.org", "password-recovery.frontend-url=http://localhost:5173"
+})
+class AccountSettingsTest {
+    @Value("${local.server.port}") int port;
+    @Autowired UserRepository users;
+    @Autowired PasswordEncoder encoder;
+    @Autowired AccountSessions sessions;
+    @Autowired JwtTokenProvider jwt;
+    @Autowired EntityManager em;
+    @Autowired TransactionTemplate tx;
+    @Autowired AvatarService avatars;
+    @Autowired NotificationDelivery delivery;
+    @Autowired NotificationRepository inbox;
+    @MockitoBean StorageService storage;
+    @MockitoBean JavaMailSender mail;
+    private final HttpClient http = HttpClient.newHttpClient();
+    private User user;
+    private String token;
+
+    @BeforeEach void setup() {
+        user = users.save(User.builder().fullName("Mai").email(java.util.UUID.randomUUID()+"@example.org")
+            .password(encoder.encode("before")).role(Role.ROLE_USER).build());
+        token = sessions.issue(new AccountPrincipal(user), false);
+    }
+    @AfterEach void close() { http.close(); }
+
+    private String call(int status, String auth, String method, String path, String json) throws Exception {
+        var req = HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/"+path))
+            .header("Content-Type","application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(json));
+        if (auth != null) req.header("Authorization","Bearer "+auth);
+        var response = http.send(req.build(),HttpResponse.BodyHandlers.ofString());
+        assertEquals(status,response.statusCode(),response.body());
+        return response.body();
+    }
+
+    @Test void deviceOwnershipAndRevocation() throws Exception {
+        String other = sessions.issue(new AccountPrincipal(user),false);
+        String impersonation = sessions.issue(new AccountPrincipal(user),true);
+        assertTrue(call(200,token,"GET","users/sessions","").contains("\"current\":true"));
+        call(403,impersonation,"PUT","users/profile","{\"fullName\":\"Other\"}");
+        call(403,impersonation,"GET","users/sessions","");
+        call(400,token,"DELETE","users/sessions/"+jwt.parse(token).sessionId(),"");
+        User second = users.save(User.builder().email("second@example.org").fullName("Other")
+            .password("unused").role(Role.ROLE_USER).build());
+        call(403,sessions.issue(new AccountPrincipal(second),false),"DELETE","users/sessions/"+jwt.parse(other).sessionId(),"");
+        call(200,token,"DELETE","users/sessions/"+jwt.parse(other).sessionId(),"");
+        call(401,other,"GET","users/me","");
+        call(400,token,"POST","users/sessions/revoke-all","{\"password\":\"incorrect\"}");
+        call(200,token,"POST","users/sessions/revoke-all","{\"password\":\"before\"}");
+        call(401,token,"GET","users/me","");
+        call(401,impersonation,"GET","users/me","");
+    }
+
+    @Test void passwordChangeInvalidatesEverySession() throws Exception {
+        String second = sessions.issue(new AccountPrincipal(user),false);
+        String path = "users/profile/password";
+        call(400,token,"PUT",path,"{\"oldPassword\":\"wrong\",\"newPassword\":\"after123\"}");
+        call(400,token,"PUT",path,"{\"oldPassword\":\"before\",\"newPassword\":\"before\"}");
+        call(200,token,"PUT",path,"{\"oldPassword\":\"before\",\"newPassword\":\"after123\"}");
+        call(401,token,"GET","users/me","");
+        call(401,second,"GET","users/me","");
+        assertTrue(call(200,null,"POST","auth/login","{\"email\":\""+user.getEmail()+"\",\"password\":\"after123\"}").contains("\"token\""));
+    }
+
+    @Test void mutedInvitationPreservesHistoryAndResetPreservesTheme() throws Exception {
+        var invite = SpaceMemberInvitation.builder().id(71L).invitee(user).space(Space.builder().id(3L).build())
+            .status(InvitationStatus.PENDING).build();
+        tx.executeWithoutResult(s -> delivery.invitation(invite));
+        assertTrue(call(200,token,"GET","users/preferences","").contains("\"spaceInvitation\":true"));
+        call(200,token,"PATCH","users/preferences","{\"theme\":\"DARK\",\"notifications\":{\"spaceInvitation\":false}}");
+        invite.setId(72L);
+        tx.executeWithoutResult(s -> delivery.invitation(invite));
+        assertTrue(inbox.findByRecipientIdAndEventKey(user.getId(),"invite:71").isPresent());
+        assertTrue(inbox.findByRecipientIdAndEventKey(user.getId(),"invite:72").isEmpty());
+        String result = call(200,token,"POST","users/preferences/reset-notifications","");
+        assertTrue(result.contains("DARK") && result.contains("\"spaceInvitation\":true"));
+        invite.setId(73L);
+        tx.executeWithoutResult(s -> delivery.invitation(invite));
+        assertTrue(inbox.findByRecipientIdAndEventKey(user.getId(),"invite:73").isPresent());
+        assertTrue(inbox.findByRecipientIdAndEventKey(user.getId(),"invite:72").isEmpty());
+    }
+
+    @Test void verificationRequiresConfirmationAndCanOnlySucceedOnce() throws Exception {
+        String path = "users/email-verification/send";
+        call(200,token,"POST",path,"");
+        var message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(message.capture());
+        String raw = message.getValue().getText().split("#token=")[1].strip().substring(0,43);
+        call(429,token,"POST",path,"");
+        call(400,null,"POST","auth/verify-email","{\"token\":\"bad\"}");
+        assertNull(users.findById(user.getId()).orElseThrow().getEmailVerifiedAt());
+        String json = "{\"token\":\""+raw+"\"}";
+        call(200,null,"POST","auth/verify-email",json);
+        call(400,null,"POST","auth/verify-email",json);
+        assertNotNull(users.findById(user.getId()).orElseThrow().getEmailVerifiedAt());
+    }
+
+    @Test void unavailableMailAndResendLimits() throws Exception {
+        var disabled = new PasswordRecoveryMail(mail);
+        assertThrows(AppException.class, () -> disabled.verifyEmail(user.getEmail(),"test"));
+        verifyNoInteractions(mail);
+        String path = "users/email-verification/send";
+        var message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        for (int i=0; i<5; i++) {
+            call(200,token,"POST",path,"");
+            tx.executeWithoutResult(s -> em.createQuery("update EmailVerificationToken t set t.createdAt=:past where t.user.id=:uid")
+                .setParameter("past", Instant.now().minusSeconds(65)).setParameter("uid",user.getId()).executeUpdate());
+        }
+        verify(mail,times(5)).send(message.capture());
+        call(429,token,"POST",path,"");
+        String raw = message.getAllValues().getFirst().getText().split("#token=")[1].strip().substring(0,43);
+        call(400,null,"POST","auth/verify-email","{\"token\":\""+raw+"\"}");
+    }
+
+    @Test void smtpFailureAndExpiredLink() throws Exception {
+        doThrow(new MailSendException("offline")).when(mail).send(any(SimpleMailMessage.class));
+        call(503,token,"POST","users/email-verification/send","");
+        tx.executeWithoutResult(s -> {
+            var link = new EmailVerificationToken();
+            link.setUser(user);
+            link.setCreatedAt(Instant.now().minusSeconds(1900));
+            link.setExpiresAt(Instant.now().minusSeconds(100));
+            link.setTokenHash(com.mora.backend.service.impl.PasswordRecoveryServiceImpl.hash("a".repeat(43)));
+            em.persist(link);
+        });
+        call(400,null,"POST","auth/verify-email","{\"token\":\""+"a".repeat(43)+"\"}");
+        call(200,token,"GET","users/me","");
+    }
+
+    @Test void avatarCroppedAndOwnedFilesCleanedAfterCommitOrRollback() throws Exception {
+        assertThrows(AppException.class, () -> AvatarService.resize(new MockMultipartFile("file","a.png","image/png",new byte[10])));
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(800,600,BufferedImage.TYPE_INT_ARGB),"png",out);
+        var image = new MockMultipartFile("file","photo.png","image/png",out.toByteArray());
+        when(storage.uploadFile(anyString(),any(),eq("image/png"))).thenAnswer(i -> "https://cdn.example.org/"+i.getArgument(0));
+        tx.executeWithoutResult(s -> avatars.replace(em.find(User.class,user.getId()),image));
+        var bytes = ArgumentCaptor.forClass(byte[].class);
+        verify(storage).uploadFile(anyString(),bytes.capture(),eq("image/png"));
+        var square = ImageIO.read(new ByteArrayInputStream(bytes.getValue()));
+        assertEquals(512,square.getWidth());
+        assertEquals(512,square.getHeight());
+        var url = users.findById(user.getId()).orElseThrow().getAvatarUrl();
+        tx.executeWithoutResult(s -> {avatars.replace(em.find(User.class,user.getId()),image);s.setRollbackOnly();});
+        assertEquals(url,users.findById(user.getId()).orElseThrow().getAvatarUrl());
+        verify(storage).deleteFile(anyString());
+        call(200,token,"DELETE","users/profile/avatar","");
+        verify(storage).deleteFile(url.substring("https://cdn.example.org/".length()));
+    }
+}

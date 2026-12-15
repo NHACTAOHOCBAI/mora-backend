@@ -29,7 +29,7 @@ class AiChatProgressTest {
         var users = mock(UserRepository.class);
         when(users.findById(4L)).thenReturn(Optional.of(User.builder().id(4L).role(Role.ROLE_USER).build()));
         var interceptor = new WebSocketAuthInterceptor(null, null, users, mock(SpaceRepository.class),
-                mock(SpaceMemberRepository.class));
+                mock(SpaceMemberRepository.class), null, null);
 
         for (var command : new StompCommand[]{StompCommand.SUBSCRIBE, StompCommand.SEND}) {
             var headers = StompHeaderAccessor.create(command);

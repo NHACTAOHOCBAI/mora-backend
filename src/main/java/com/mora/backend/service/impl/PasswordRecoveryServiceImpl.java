@@ -25,6 +25,7 @@ public class PasswordRecoveryServiceImpl implements PasswordRecoveryService {
     private final PasswordRecoveryMail mail;
     private final PasswordRecoveryRateLimiter limiter;
     private final Clock clock;
+    private final com.mora.backend.security.AccountSessions sessions;
     private final SecureRandom random = new SecureRandom();
 
     public static String hash(String value) {
@@ -89,6 +90,7 @@ public class PasswordRecoveryServiceImpl implements PasswordRecoveryService {
         }
         user.setPassword(encoder.encode(newPassword));
         user.setCredentialVersion(user.getCredentialVersion() + 1);
+        sessions.revokeAll(user.getId());
         token.setUsedAt(now);
         tokens.deleteByUserIdAndIdNot(user.getId(), token.getId());
         users.save(user);

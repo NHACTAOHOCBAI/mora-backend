@@ -28,7 +28,9 @@ public class AiUsageServiceImpl implements AiUsageService {
                         .estimatedCostVnd(item.estimatedCostVnd() == null ? java.math.BigDecimal.ZERO : item.estimatedCostVnd())
                         .pricingVersion(item.pricingVersion()).spaceId(spaceId).documentId(documentId)
                         .userId(ownerId).build()).toList());
-        notifications.quota(ownerId);
+        long added = items.stream().filter(java.util.Objects::nonNull)
+                .mapToLong(item -> Math.max(0, item.totalTokens())).sum();
+        notifications.quota(ownerId, added);
     }
     private String safe(String value, String fallback) { return value == null || value.isBlank() ? fallback : value.substring(0, Math.min(value.length(), 128)); }
 }

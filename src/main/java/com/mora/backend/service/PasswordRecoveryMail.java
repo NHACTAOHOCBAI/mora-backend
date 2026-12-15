@@ -35,6 +35,25 @@ public class PasswordRecoveryMail {
         if (!enabled) throw new AppException(ErrorCode.RECOVERY_UNAVAILABLE);
     }
 
+    public void verifyEmail(String email, String token) {
+        requireAvailable();
+        var message = new org.springframework.mail.SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(email);
+        message.setSubject("Mora · Xác thực email");
+        message.setText("""
+            Mở liên kết bên dưới rồi chọn Xác thực email để xác nhận địa chỉ của bạn.
+
+            %s/verify-email#token=%s
+
+            Liên kết chỉ dùng một lần trong 30 phút. Nếu bạn không yêu cầu, hãy bỏ qua thư này.
+            """.formatted(frontendUrl.replaceAll("/+$", ""), token));
+        try { sender.send(message); }
+        catch (org.springframework.mail.MailException error) {
+            throw new AppException(ErrorCode.RECOVERY_UNAVAILABLE);
+        }
+    }
+
     @Async("passwordRecoveryExecutor")
     public void send(String email, String token) {
         String link = frontendUrl.replaceAll("/+$", "") + "/reset-password?token=" + token;

@@ -21,6 +21,7 @@ public class UserResponse {
     private String avatarUrl;
     private boolean active;
     private LocalDateTime createdAt;
+    private LocalDateTime emailVerifiedAt;
     private LocalDateTime updatedAt;
     private String termsAcceptedVersion;
     private LocalDateTime termsAcceptedAt;

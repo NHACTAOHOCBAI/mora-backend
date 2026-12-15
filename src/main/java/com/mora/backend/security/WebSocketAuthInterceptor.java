@@ -32,6 +32,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private final UserRepository userRepository;
     private final SpaceRepository spaceRepository;
     private final SpaceMemberRepository spaceMemberRepository;
+    private final AccountSessions sessions;
+    private final SessionSockets sockets;
 
     private static final Pattern SPACE_TOPIC_PATTERN = Pattern.compile("^/topic/spaces/(\\d+)(/.*)?$");
 
@@ -55,22 +57,14 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 }
 
                 try {
-                    String userId = jwtTokenProvider.extractUserId(authHeader);
-                    if (userId != null) {
-                        UserDetails userDetails = userDetailsService.loadById(userId);
-                        if (jwtTokenProvider.isTokenValid(authHeader, userDetails)) {
-                            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                                    userDetails,
-                                    null,
-                                    userDetails.getAuthorities()
-                            );
-                            accessor.setUser(auth);
-                            log.info("[WebSocket] User '{}' đã kết nối và xác thực thành công", userId);
-                        }
-                    }
+                    var token = jwtTokenProvider.parse(authHeader);
+                    UserDetails user = userDetailsService.loadById(token.userId());
+                    sockets.bind(accessor.getSessionId(), token.sessionId(), token.expiry());
+                    var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+                    auth.setDetails(sessions.validate(token, user));
+                    accessor.setUser(auth);
                 } catch (Exception e) {
-                    log.error("[WebSocket] Xác thực JWT thất bại khi CONNECT: {}", e.getMessage());
-                    throw new SecurityException("Token không hợp lệ hoặc đã hết hạn: " + e.getMessage());
+                    throw new SecurityException("Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
                 }
             } else {
                 log.warn("[WebSocket] Nhận kết nối CONNECT không có Header Authorization");

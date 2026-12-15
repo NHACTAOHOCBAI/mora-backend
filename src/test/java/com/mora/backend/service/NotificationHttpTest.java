@@ -30,7 +30,7 @@ class NotificationHttpTest {
     @Autowired SpaceMemberRepository members;
     @Autowired NotificationDelivery delivery;
     @Autowired NotificationRepository notifications;
-    @Autowired JwtTokenProvider tokens;
+    @Autowired AccountSessions tokens;
     @Autowired CustomUserDetailsService details;
     @Autowired SimpUserRegistry registry;
     @Autowired TransactionTemplate tx;
@@ -41,7 +41,7 @@ class NotificationHttpTest {
     }
 
     private String auth(User user) {
-        return "Bearer " + tokens.generateToken(details.loadById(user.getId().toString()));
+        return "Bearer " + tokens.issue(details.loadById(user.getId().toString()), false);
     }
 
     private HttpResponse<String> request(HttpClient http, User user, String method, String path) throws Exception {
@@ -61,6 +61,7 @@ class NotificationHttpTest {
         var joined = members.save(SpaceMember.builder().user(viewer).space(space).role(SpaceRole.VIEWER).build());
         var frames = new LinkedBlockingQueue<String>();
         try (var http = HttpClient.newHttpClient()) {
+            String ownerToken = auth(owner);
             var ws = http.newWebSocketBuilder().buildAsync(URI.create("ws://localhost:" + port + "/ws"),
                 new WebSocket.Listener() {
                     @Override public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
@@ -70,7 +71,7 @@ class NotificationHttpTest {
                     }
                 }).join();
             try {
-                ws.sendText("CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:" + auth(owner) + "\n\n\0", true).join();
+                ws.sendText("CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:" + ownerToken + "\n\n\0", true).join();
                 assertTrue(String.valueOf(frames.poll(5, TimeUnit.SECONDS)).startsWith("CONNECTED"));
                 ws.sendText("SUBSCRIBE\nid:inbox\ndestination:/user/queue/notifications\n\n\0", true).join();
                 for (int i = 0; i < 100 && registry.findSubscriptions(s -> s.getId().equals("inbox")).isEmpty(); i++)
@@ -88,6 +89,11 @@ class NotificationHttpTest {
                 assertTrue(String.valueOf(frames.poll(5, TimeUnit.SECONDS)).contains("NOTIFICATION_READ"));
                 assertEquals(200, request(http, owner, "DELETE", path).statusCode());
                 assertFalse(request(http, owner, "GET", "").body().contains("SPACE_MEMBER_JOINED"));
+                var logout = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/logout"))
+                    .header("Authorization", ownerToken).POST(HttpRequest.BodyPublishers.noBody()).build();
+                assertEquals(200, http.send(logout, HttpResponse.BodyHandlers.ofString()).statusCode());
+                for (int i=0; i<100 && !ws.isInputClosed(); i++) Thread.sleep(30);
+                assertTrue(ws.isInputClosed());
             } finally {
                 ws.abort();
             }

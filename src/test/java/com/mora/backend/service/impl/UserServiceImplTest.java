@@ -9,7 +9,7 @@ import com.mora.backend.model.dto.response.UserResponse;
 import com.mora.backend.model.entity.Role;
 import com.mora.backend.model.entity.User;
 import com.mora.backend.repository.UserRepository;
-import com.mora.backend.security.JwtTokenProvider;
+import com.mora.backend.security.AccountSessions;
 import com.mora.backend.core.LegalPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class UserServiceImplTest {
     private PasswordEncoder passwordEncoder;
 
     @Mock
-    private JwtTokenProvider jwtTokenProvider;
+    private AccountSessions sessions;
 
     @Mock
     private AuthenticationManager authenticationManager;
@@ -109,7 +109,7 @@ class UserServiceImplTest {
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(userDetails.getUsername()).thenReturn("1");
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(jwtTokenProvider.generateToken(userDetails)).thenReturn("dummy_token");
+        when(sessions.issue(userDetails, false)).thenReturn("dummy_token");
 
         AuthResponse response = userService.login(loginRequest);
 

@@ -47,6 +47,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registration.interceptors(webSocketAuthInterceptor);
     }
 
+    private final com.mora.backend.security.SessionSockets sockets;
+
+    @Override
+    public void configureWebSocketTransport(org.springframework.web.socket.config.annotation.WebSocketTransportRegistration registry) {
+        registry.addDecoratorFactory(sockets::decorate);
+    }
+
     private String[] origins() {
         return Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)

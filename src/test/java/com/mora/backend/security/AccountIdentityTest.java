@@ -41,10 +41,10 @@ class AccountIdentityTest {
         assertEquals("42", principal.getUsername());
         assertEquals(principal, service.loadById("42"));
         var provider = provider();
-        var token = provider.generateToken(principal);
-        assertEquals("42", provider.extractUserId(token));
-        assertTrue(provider.isTokenValid(token, principal));
-        assertFalse(provider.isTokenValid(token,
+        var token = provider.generateToken(java.util.UUID.randomUUID(), (AccountPrincipal) principal);
+        assertEquals("42", provider.parse(token).userId());
+        assertTrue(provider.parse(token).matches(principal));
+        assertFalse(provider.parse(token).matches(
                 new org.springframework.security.core.userdetails.User("43", "encoded", principal.getAuthorities())));
     }
 
@@ -54,19 +54,16 @@ class AccountIdentityTest {
         for (String subject : new String[]{"old-handle", "42"}) {
             var legacy = Jwts.builder().subject(subject).expiration(new Date(System.currentTimeMillis() + 60000))
                     .signWith(key).compact();
-            assertThrows(IllegalArgumentException.class, () -> provider().extractUserId(legacy));
+            assertThrows(IllegalArgumentException.class, () -> provider().parse(legacy));
         }
     }
 
     @Test
-    void acceptsExistingVersionTwoTokensUntilPasswordRecoveryChangesCredentials() {
+    void rejectsVersionTwoTokensWithoutSession() {
         var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         var existing = Jwts.builder().subject("42").claim("tokenVersion", 2)
                 .expiration(new Date(System.currentTimeMillis() + 60000)).signWith(key).compact();
-        var account = account();
-        assertTrue(provider().isTokenValid(existing, new AccountPrincipal(account)));
-        account.setCredentialVersion(1);
-        assertFalse(provider().isTokenValid(existing, new AccountPrincipal(account)));
+        assertThrows(IllegalArgumentException.class, () -> provider().parse(existing));
     }
 
     @Test

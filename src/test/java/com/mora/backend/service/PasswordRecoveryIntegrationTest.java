@@ -30,7 +30,7 @@ import static org.mockito.ArgumentMatchers.*;
     "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.sql.init.mode=never", "spring.jpa.show-sql=false"
 })
-@Import({PasswordRecoveryServiceImpl.class, PasswordRecoveryRateLimiter.class, PasswordRecoveryIntegrationTest.Beans.class})
+@Import({com.mora.backend.security.AccountSessions.class, com.mora.backend.security.JwtTokenProvider.class, PasswordRecoveryServiceImpl.class, PasswordRecoveryRateLimiter.class, PasswordRecoveryIntegrationTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class PasswordRecoveryIntegrationTest {
     @Autowired PasswordRecoveryService recovery;
@@ -127,14 +127,14 @@ class PasswordRecoveryIntegrationTest {
         clock.time.updateAndGet(time -> time.plusSeconds(61));
         String second = issue("6");
         var jwt = jwt();
-        String oldJwt = jwt.generateToken(new AccountPrincipal(users.findById(userId).orElseThrow()));
+        String oldJwt = jwt.generateToken(java.util.UUID.randomUUID(), new AccountPrincipal(users.findById(userId).orElseThrow()));
         recovery.reset(first, " new-password ", "6");
         User updated = users.findById(userId).orElseThrow();
         assertTrue(encoder.matches(" new-password ", updated.getPassword()));
         assertFalse(encoder.matches("old-password", updated.getPassword()));
         assertEquals(1, updated.getCredentialVersion());
-        assertFalse(jwt.isTokenValid(oldJwt, new AccountPrincipal(updated)));
-        assertTrue(jwt.isTokenValid(jwt.generateToken(new AccountPrincipal(updated)), new AccountPrincipal(updated)));
+        assertFalse(jwt.parse(oldJwt).matches(new AccountPrincipal(updated)));
+        assertTrue(jwt.parse(jwt.generateToken(java.util.UUID.randomUUID(), new AccountPrincipal(updated))).matches(new AccountPrincipal(updated)));
         assertThrows(AppException.class, () -> recovery.reset(first, "another-password", "6"));
         assertThrows(AppException.class, () -> recovery.reset(second, "another-password", "6"));
     }
