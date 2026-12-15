@@ -19,6 +19,11 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class User {
 
+    @jakarta.persistence.Column(length=12)
+    private String onboardingStatus;
+    private Boolean onboardingCollapsed;
+    private Integer onboardingSteps;
+
     public String displayName() {
         return fullName == null || fullName.isBlank() ? "Thành viên" : fullName;
     }
