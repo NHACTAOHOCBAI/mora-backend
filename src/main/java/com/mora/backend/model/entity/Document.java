@@ -19,7 +19,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Document {
-    private String sampleVersion;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

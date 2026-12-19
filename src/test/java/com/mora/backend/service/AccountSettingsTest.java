@@ -67,16 +67,6 @@ class AccountSettingsTest {
         return response.body();
     }
 
-    @Test void onboardingPersistsAndRequiresAccessibleEvidence() throws Exception {
-        String path="users/onboarding";
-        assertTrue(call(200,token,"GET",path,"").contains("ACTIVE"));
-        assertTrue(call(200,token,"PATCH",path,"{\"action\":\"skip\"}").contains("SKIPPED"));
-        assertTrue(call(200,token,"GET",path,"").contains("SKIPPED"));
-        assertTrue(call(200,token,"PATCH",path,"{\"action\":\"open\"}").contains("ACTIVE"));
-        call(403,token,"POST",path+"/events","{\"documentId\":999999}");
-        call(403,token,"POST","spaces/999999/documents/sample","");
-    }
-
     @Test void deviceOwnershipAndRevocation() throws Exception {
         String other = sessions.issue(new AccountPrincipal(user),false);
         String impersonation = sessions.issue(new AccountPrincipal(user),true);

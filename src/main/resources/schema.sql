@@ -228,13 +228,3 @@ CREATE TABLE IF NOT EXISTS plan_change_history (
     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, from_plan VARCHAR(20),
     to_plan VARCHAR(20) NOT NULL, source VARCHAR(30) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-
--- Existing users keep their onboarding eligibility when joining a Space after rollout.
-ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarding_status VARCHAR(12);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarding_collapsed BOOLEAN;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarding_steps INTEGER;
-UPDATE users u SET onboarding_status = CASE WHEN EXISTS
-    (SELECT 1 FROM space_members m WHERE m.user_id=u.id) THEN 'HIDDEN' ELSE 'ACTIVE' END
-WHERE onboarding_status IS NULL;
-ALTER TABLE documents ADD COLUMN IF NOT EXISTS sample_version VARCHAR(32);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_space_sample_version ON documents(space_id,sample_version);

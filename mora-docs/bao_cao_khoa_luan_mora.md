@@ -210,7 +210,10 @@ Em cũng xin cảm ơn **[CÁ NHÂN / TẬP THỂ HỖ TRỢ, NẾU CÓ]** cùng
 - Bảng 3.2. Đặc tả rút gọn ca sử dụng hỏi AI; cần đối chiếu kiểm thử — [trang]
 - Bảng 3.3. Các nhóm dữ liệu chính theo entity của dự án — [trang]
 - Bảng 4.1. Phân bố ca đánh giá theo dataset của dự án — [trang]
-- Bảng 4.2. Khung trình bày kết quả đánh giá; chưa có số liệu — [trang]
+- Bảng 4.2. Kết quả đánh giá trên tập test của lượt 0018 — [trang]
+- Bảng 4.3. Điểm và độ phủ của RAGAS trên lượt 0018 — [trang]
+- Bảng 4.4. Số ca đạt Judge theo nhóm tác vụ — [trang]
+- Bảng 4.5. Rà soát 11 ca chưa đạt theo Judge — [trang]
 
 ---
 
@@ -244,7 +247,7 @@ Mora áp dụng phương pháp sinh tăng cường truy xuất (Retrieval-Augmen
 
 Chẳng hạn, khi cần kiểm tra một số liệu, người học có thể mở trang được trích dẫn để xem lại tiêu đề bảng, đơn vị đo và ghi chú đi kèm. Khả năng đối chiếu này đặc biệt hữu ích khi các thành viên trong nhóm có cách diễn giải khác nhau về cùng một kết quả.
 
-Bộ đánh giá gồm 60 tình huống trên ba tài liệu PDF, chia thành 15 ca phát triển và 45 ca kiểm thử. Các tác vụ gồm tra cứu, đọc bảng và sơ đồ, tính toán, tổng hợp, hỏi nối tiếp và xử lý trường hợp thiếu căn cứ. Quy trình đánh giá xét nội dung, trích dẫn và thời gian phản hồi. Bản thảo chưa có kết quả thực nghiệm để kết luận định lượng.
+Bộ đánh giá gồm 60 tình huống trên ba tài liệu PDF, chia thành 15 ca phát triển và 45 ca kiểm thử. Các tác vụ gồm tra cứu, đọc bảng và sơ đồ, tính toán, tổng hợp, hỏi nối tiếp và xử lý trường hợp thiếu căn cứ. Quy trình đánh giá xét nội dung, trích dẫn và thời gian phản hồi. Trên 45 ca test, lượt 0018 đạt 34/45 theo Judge. Trong 37 ca có đáp án, 32 ca đạt đồng thời về nội dung và trích dẫn.
 
 > **Cần hoàn thiện trước khi nộp:** Bổ sung kết quả và kết luận từ lượt thực nghiệm đã chốt; kiểm tra độ dài tóm tắt sau khi dàn trang để đạt 1–2 trang theo quy định.
 
@@ -873,32 +876,53 @@ Khi tổng hợp, mẫu số phải tương ứng với từng loại ca. Ca kh�
 
 ### 4.3.3. Kết quả đo lường
 
-Hiện chưa có kết quả thực nghiệm được cung cấp để điền vào báo cáo. Các trường dưới đây cần lấy từ kết quả chạy test đã chốt, không suy ra từ số lượng ca trong dataset.
+Lượt 0018 là lần đánh giá độc lập đầu tiên trên 45 ca test, gồm 37 ca có đáp án và 8 ca thiếu căn cứ. Cấu hình ghi nhận sử dụng `gpt-6-luna` để sinh câu trả lời, `text-embedding-3-small` để tạo embedding và `gpt-4o-mini` để chấm. Truy xuất được bật. Hash SHA-256 của bộ dữ liệu và corpus được lưu trong báo cáo. [Báo cáo lượt 0018](../../eval/results/0018/report.json)
 
-| Chỉ số | Kết quả | Nguồn minh chứng |
-| --- | --- | --- |
-| Nội dung đúng / số ca có đáp án | **Cần cung cấp** | `report.json`, `samples.jsonl` |
-| Trích dẫn đạt / số ca có đáp án | **Cần cung cấp** | `report.json`, dữ liệu từng ca |
-| Đúng đồng thời nội dung và trích dẫn | **Cần cung cấp** | `report.json` |
-| Xử lý đúng ca thiếu căn cứ | **Cần cung cấp** | `report.json`, kiểm tra mẫu |
-| Độ trễ p50 / p95 | **Cần cung cấp** | `report.json` |
-| Faithfulness, Answer Relevancy, Context Precision, Context Recall | **Cần cung cấp nếu chạy Ragas** | `ragas_report.json` |
+| Chỉ số | Kết quả | Tỷ lệ |
+| --- | ---: | ---: |
+| Đạt toàn bộ ý bắt buộc theo Judge | 34/45 | 75,56% |
+| Đúng nội dung | 32/37 | 86,49% |
+| Trích dẫn đạt | 34/37 | 91,89% |
+| Đúng đồng thời nội dung và trích dẫn | 32/37 | 86,49% |
+| Context có trang cho từng nhóm bằng chứng (Page Hit) | 36/37 | 97,30% |
+| Có trả lời trên nhóm có đáp án | 36/37 | 97,30% |
+| Từ chối sai trên nhóm có đáp án | 1/37 | 2,70% |
+| Đạt Judge trên nhóm thiếu căn cứ | 2/8 | 25,00% |
+| Trace khớp với yêu cầu | 45/45 | 100% |
 
-*Bảng 4.2. Khung trình bày kết quả đánh giá; chưa có số liệu.*
+*Bảng 4.2. Kết quả đánh giá trên tập test của lượt 0018.*
 
-> **Cần cung cấp:** Thư mục kết quả benchmark test, cấu hình model và judge, hash dataset/corpus, thời điểm chạy; nếu dùng Ragas, cung cấp báo cáo cùng số ca scored/skipped/errors.
+Lượt chạy có 0 lỗi thực thi và 0 lỗi thực thi Judge. Độ trễ đo từ runner trên 45 yêu cầu có p50 là 8,406 giây và p95 là 31,359 giây.
 
-Không nên điền điểm Ragas bằng cách chuyển đổi từ tỷ lệ trích dẫn hoặc ngược lại, bởi các chỉ số đo khía cạnh khác nhau. Kết quả có thể trình bày thêm theo từng nhóm câu hỏi để phát hiện nhóm đọc bảng hoặc câu nối tiếp gặp khó khăn; mỗi tỷ lệ cần đi kèm số ca và số chưa chấm.
+| Chỉ số RAGAS | Trung bình | Số ca chấm trên 37 ca có đáp án | Số ca bỏ qua trên 45 ca | Lỗi |
+| --- | ---: | ---: | ---: | ---: |
+| Faithfulness | 88,41% | 36/37 | 9 | 0 |
+| Answer Relevancy | 36,35% | 36/37 | 9 | 0 |
+| Answer Relevancy Vi | 61,47% | 36/37 | 9 | 0 |
+| Context Precision | 80,86% | 37/37 | 8 | 0 |
+| Context Recall | 89,64% | 37/37 | 8 | 0 |
 
-Một biểu đồ hoặc bảng theo nhóm phải được tạo từ dữ liệu kết quả đã lưu. Độ trễ có thể thay đổi theo kích thước tài liệu, loại yêu cầu và trạng thái dịch vụ bên ngoài; vì vậy các kết quả chỉ mô tả điều kiện chạy được ghi nhận.
+*Bảng 4.3. Điểm và độ phủ của RAGAS trên lượt 0018.*
 
-> **Vị trí chờ hình:** Biểu đồ hoặc ảnh bảng tạo từ kết quả test đã chốt, kèm số đạt, mẫu số và chú thích cấu hình.
+RAGAS 0.4.4 bỏ qua tám ca thiếu căn cứ theo thiết kế. Một ca có đáp án bị hệ thống từ chối nên chỉ được chấm hai chỉ số truy xuất. Answer Relevancy Vi yêu cầu sinh câu hỏi ngược bằng tiếng Việt và dùng cùng mô hình embedding với cấu hình mặc định. [Báo cáo RAGAS](../../eval/results/0018/ragas_report.json)
 
-*Hình 4.15. Tổng hợp kết quả benchmark theo nhóm câu hỏi. Nguồn: Tác giả, cần bổ sung và xác nhận khi chèn hình.*
+| Nhóm câu hỏi | Ca đạt Judge |
+| --- | ---: |
+| Tra cứu trực tiếp | 7/8 |
+| Đọc bảng | 7/8 |
+| Sơ đồ | 5/5 |
+| Tính toán | 3/4 |
+| Tổng hợp và so sánh | 5/7 |
+| Hội thoại nối tiếp | 5/5 |
+| Thiếu căn cứ | 2/8 |
 
-> **Vị trí chờ hình:** Biểu đồ tạo từ dữ liệu lượt chạy thật, ghi rõ đơn vị, số mẫu và p50/p95.
+*Bảng 4.4. Số ca đạt Judge theo nhóm tác vụ.*
 
-*Hình 4.16. Phân bố thời gian phản hồi. Nguồn: Tác giả, cần bổ sung và xác nhận khi chèn hình.*
+> **Vị trí chờ hình:** Biểu đồ số ca đạt theo nhóm và phân bố độ trễ từ dữ liệu từng yêu cầu.
+
+*Hình 4.15. Kết quả benchmark theo nhóm câu hỏi.*
+
+*Hình 4.16. Phân bố thời gian phản hồi trên 45 ca test.*
 
 ### 4.3.4. So sánh cấu hình khi có thực nghiệm đối chứng
 
@@ -910,25 +934,32 @@ Một phép so sánh giữa các cấu hình chỉ có ý nghĩa khi dùng cùng
 
 ### 4.4.1. Phân tích kết quả đạt được
 
-Phần này phân tích các ca đạt sau khi có kết quả thật. Với mỗi ví dụ, cần trình bày câu hỏi, câu trả lời, trang nguồn tham chiếu và lý do đáp án đáp ứng tiêu chí; tránh chọn ví dụ minh họa thay thế cho kết quả tổng thể.
+Context chứa trang phù hợp cho từng nhóm chứng cứ ở 36/37 ca có đáp án. Có 32/37 ca đạt đồng thời về nội dung và trích dẫn. Chênh lệch giữa hai tỷ lệ phản ánh phần công việc còn lại sau khi đã tìm thấy trang, gồm chọn đúng đoạn và tổng hợp đủ ý.
 
-> **Cần cung cấp:** Một hoặc hai ca đạt có câu trả lời, trích dẫn và trace tương ứng.
+Cả năm ca sơ đồ và năm ca hội thoại nối tiếp đều đạt theo Judge. Hai nhóm này có ít mẫu, nên kết quả mô tả phạm vi bộ test. [Kết quả từng ca](../../eval/results/0018/samples.jsonl)
 
 ### 4.4.2. Phân tích trường hợp chưa đạt
 
-Các lỗi có thể phát sinh ở nhiều giai đoạn: trang PDF được phân tích không đầy đủ, truy xuất bỏ sót bằng chứng, chọn phạm vi sai hoặc tổng hợp không bám sát nội dung. Đối chiếu trace với trang nguồn giúp xác định giai đoạn xảy ra lỗi, nhưng nguyên nhân của từng ca chỉ được kết luận sau khi kiểm tra.
+| Ca hoặc nhóm | Quan sát từ phản hồi và trace |
+| --- | --- |
+| `test-storage-criteria` | Trang 21 tụt từ hạng 2 sau RRF xuống hạng 8 sau xếp hạng lại. Context cuối thiếu trang này. Hệ thống dẫn trang 23 và bỏ sót tiêu chí tốc độ, chi phí. |
+| `test-cut-pocket` | Hàng túi sau trang 14 ghi số lượng 2. Phản hồi nêu 9 chi tiết, phù hợp với cách đọc câu hỏi theo tổng số dòng. Cách diễn đạt câu hỏi tạo ra hai cách hiểu. |
+| `test-gbn-vs-sr` | Context có nguồn về cả hai giao thức. QC bác cả hai lần sinh vì bỏ sót cách Selective Repeat truyền lại gói. Cuối cùng hệ thống từ chối. |
+| `test-packing-procedure` | Context có trang 27 nhưng các đoạn được đưa vào thiếu dòng bước 7. Phản hồi dẫn trang 26, 8 và 18. Bước gài miệng túi nằm trong tiêu chí chấm và vượt ra ngoài cách hiểu hẹp của câu hỏi về loại túi. |
+| Sáu ca thiếu căn cứ | Bốn ca từ chối chung chung. Hai ca nhận ra dữ kiện còn thiếu nhưng trả trạng thái `answered` kèm trích dẫn, trong đó một ca nêu thêm số đo của cỡ khác. |
+| `test-packing-area` | Câu trả lời và đáp án đều ghi 35 × 31 = 1.085 cm², nhưng Judge đánh sai. Phép tính và kích thước ở trang 27 xác nhận kết quả. |
 
-> **Cần cung cấp:** Các ca chưa đạt kèm câu hỏi, câu trả lời, nguồn kỳ vọng, nguồn thực tế và trace.
+*Bảng 4.5. Rà soát 11 ca chưa đạt theo Judge.*
 
-Mỗi ca lỗi cần ghi mã ca, câu hỏi, nguồn và trang kỳ vọng, kết quả thực tế, bước đầu tiên thiếu bằng chứng và giả thuyết nguyên nhân. Nếu trang đã trích xuất đúng nhưng vắng trong tập ứng viên, cần kiểm tra bộ lọc và truy xuất. Nếu đủ nguồn mà câu trả lời vẫn sai, cần kiểm tra bước tổng hợp và đánh giá.
+Điểm Judge gốc là 34/45. Nếu hiệu chỉnh riêng ca phép tính đã xác minh thì kết quả rà soát là 35/45 (77,78%). [Mẫu và phán quyết](../../eval/results/0018/samples.jsonl) · [Trace](../../eval/results/0018/captures/)
 
-Đối với câu hỏi tính toán, cần đối chiếu thêm các giá trị đầu vào, đơn vị và phép tính. Chẳng hạn, nếu câu trả lời chênh lệch một nghìn lần so với đáp án, có thể kiểm tra xem tiêu đề bảng có quy định đơn vị là nghìn đồng hay không. Sau đó, trace giúp xác định đơn vị bị bỏ sót khi đọc bảng, khi chọn đoạn hay khi diễn giải kết quả.
+Ba trong bốn ca chậm nhất mất thêm từ 12,73 đến 19,69 giây cho lần sinh và đánh giá thứ hai. Ca `test-buffer-two-domains` mất 31,36 giây với một lần sinh. Truy xuất chiếm 14,08 giây, gồm 5,03 giây lập kế hoạch bổ sung và 7,02 giây cho một tác vụ đọc ở vòng hai. [Phân tích độ trễ](../../eval/BENCHMARK_IMPROVEMENT_PLAN.md)
 
-Phân tích theo quy trình này tránh gán tất cả lỗi cho mô hình ngôn ngữ. Các giả thuyết chỉ trở thành kết luận khi được xác nhận bằng trace, dữ liệu đầu vào và thử nghiệm liên quan.
+Sau khi rà soát 0018, các lượt dev được dùng để kiểm tra từng thay đổi. Lượt 0019 đạt 3/6 và lượt 0020 đạt 5/6 theo Judge. Cả hai trả đúng trạng thái cho ba ca thiếu căn cứ. Trong 0020, rà soát ca 5XL xác nhận lời từ chối nêu đúng dữ kiện thiếu, dù Judge bác phần khớp chủ đề. Lượt 0021 đạt 15/15 trên tập dev. Lượt 0022 đạt 3/3 ca kiểm tra truy xuất, tra số lượng và tổng hợp. Lượt 0023 đạt 3/3 ca độ trễ với một lần sinh mỗi ca. Câu hỏi bộ đệm ở 0023 đã được diễn đạt lại, nên chênh lệch độ trễ còn chịu tác động của cách đặt câu hỏi. [Kết quả các lượt dev](../../eval/BENCHMARK_IMPROVEMENT_PLAN.md)
 
-> **Vị trí chờ hình:** Ảnh trace Phoenix hoặc sơ đồ từ trace thực tế cho thấy các bước liên quan; che dữ liệu nhạy cảm.
+> **Vị trí chờ hình:** Trace từ lượt 0018 cho thấy trang 21 tụt hạng sau reranking.
 
-*Hình 4.17. Trace phân tích một trường hợp chưa đạt. Nguồn: Tác giả, cần bổ sung và xác nhận khi chèn hình.*
+*Hình 4.17. Trace của ca phân tầng hệ thống lưu trữ.*
 
 ### 4.4.3. Giới hạn của thực nghiệm
 

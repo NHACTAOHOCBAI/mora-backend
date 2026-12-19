@@ -65,7 +65,6 @@ public class UserServiceImpl implements UserService {
         if (request.getPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
             throw new AppException(ErrorCode.RESET_PASSWORD_INVALID);
         User user = User.builder()
-                .onboardingStatus("ACTIVE")
                 .password(passwordEncoder.encode(request.getPassword()))
                 .email(request.getEmail())
                 .fullName(request.getFullName())
