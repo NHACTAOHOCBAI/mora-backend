@@ -107,6 +107,46 @@ class OpenAiDocumentProcessingTest {
     }
 
     @Test
+    void retryUsesOriginalPdfAndKeepsDocumentIdentity() {
+        String storedUrl = "https://storage/lesson.pdf";
+        document.setStorageUrl(storedUrl);
+        document.setName("lesson.pdf");
+        document.setStatus(DocumentStatus.PARSING);
+        byte[] pdf = {1, 2};
+        var parsed = new AiServiceClient.PythonPageResponse();
+        parsed.pageNumber = 1;
+        parsed.text = "Recovered text";
+        when(storage.downloadFile(storedUrl)).thenReturn(pdf);
+        when(ai.parsePdf(pdf, "lesson.pdf")).thenReturn(List.of(parsed));
+        when(documents.save(document)).thenReturn(document);
+
+        processor().retryPdfAsync(7L, 1L);
+
+        assertEquals(DocumentStatus.READY, document.getStatus());
+        assertEquals(storedUrl, document.getStorageUrl());
+        verify(ai).indexDocument(eq(7L), eq(1L), eq("lesson.pdf"), anyList());
+        verify(storage, never()).uploadFile(anyString(), any(), anyString());
+    }
+
+    @Test
+    void retryAfterIndexingFailureDoesNotCreateDuplicatePages() {
+        String storedUrl = "https://storage/lesson.pdf";
+        document.setStorageUrl(storedUrl);
+        document.setStatus(DocumentStatus.PARSING);
+        var savedPages = List.of(DocumentPage.builder().pageNumber(1).text("Saved text").build());
+        when(storage.downloadFile(storedUrl)).thenReturn(new byte[] {1});
+        when(pages.findByDocumentIdOrderByPageNumberAsc(7L)).thenReturn(savedPages);
+        when(documents.save(document)).thenReturn(document);
+
+        processor().retryPdfAsync(7L, 1L);
+
+        assertEquals(DocumentStatus.READY, document.getStatus());
+        verify(ai).indexDocument(7L, 1L, "lesson.txt", savedPages);
+        verify(ai, never()).parsePdf(any(), anyString());
+        verify(pages, never()).saveAll(any());
+    }
+
+    @Test
     void reindexReusesSavedPagesAndCanBeRepeated() {
         var savedPages = List.of(DocumentPage.builder().pageNumber(2).text("Saved text").build());
         when(pages.findByDocumentIdOrderByPageNumberAsc(7L)).thenReturn(savedPages);

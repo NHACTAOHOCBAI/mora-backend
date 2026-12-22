@@ -88,6 +88,13 @@ public class DocumentController {
         );
     }
 
+    @PostMapping("/{id}/retry")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ApiResponse<Void> retryFailedPdf(@PathVariable Long id) {
+        documentService.retryFailedPdf(id);
+        return ApiResponse.<Void>builder().message("Đã yêu cầu xử lý lại PDF").build();
+    }
+
     @GetMapping("/space/{spaceId}")
     @Operation(summary = "Lấy danh sách tài liệu của một Không gian học tập")
     public ResponseEntity<ApiResponse<List<DocumentResponse>>> getDocumentsBySpace(@PathVariable("spaceId") Long spaceId) {

@@ -5,6 +5,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.time.LocalDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,10 +18,20 @@ import com.mora.backend.model.entity.DocumentStatus;
 import com.mora.backend.model.dto.response.DocumentOutline;
 import com.mora.backend.model.dto.response.DocumentSummary;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 @Repository
 public interface DocumentRepository extends JpaRepository<Document, Long> {
     List<Document> findBySpaceId(Long spaceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from Document d where d.id = :id")
+    Optional<Document> findByIdForUpdate(@Param("id") Long id);
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Modifying
+    @Query("update Document d set d.status = :failed where d.id = :id and d.status = :parsing")
+    void restoreFailedRetry(Long id, DocumentStatus failed, DocumentStatus parsing);
 
     @Query("SELECT d FROM Document d WHERE (:search IS NULL OR :search = '' OR LOWER(d.name) LIKE LOWER(CONCAT('%', :search, '%'))) " +
             "AND (:status IS NULL OR d.status = :status) AND (:spaceId IS NULL OR d.space.id = :spaceId) " +

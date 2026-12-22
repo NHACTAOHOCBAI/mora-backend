@@ -42,7 +42,12 @@ public class DocumentAsyncProcessor {
             String originalName, 
             String contentType
     ) {
-        processDocument(documentId, spaceId, content, originalName, contentType);
+        processDocument(documentId, spaceId, content, originalName, contentType, false);
+    }
+
+    @Async
+    public void retryPdfAsync(Long documentId, Long spaceId) {
+        processDocument(documentId, spaceId, null, null, "application/pdf", true);
     }
 
     @Async
@@ -80,7 +85,7 @@ public class DocumentAsyncProcessor {
     }
 
     private void processDocument(Long documentId, Long spaceId, byte[] content, String originalName,
-            String contentType) {
+            String contentType, boolean retry) {
         log.info("Starting async processing for document ID: {}", documentId);
         Document doc = documentRepository.findById(documentId).orElse(null);
         if (doc == null) {
@@ -91,38 +96,22 @@ public class DocumentAsyncProcessor {
         String attempt = UUID.randomUUID().toString();
         List<DocumentPage> pages = new ArrayList<>();
         try {
-            // 1. Upload to Cloud Storage
-            String fileKey = UUID.randomUUID().toString() + "_" + originalName;
-            String storageUrl = storageService.uploadFile(fileKey, content, contentType);
-            
-            doc.setStorageUrl(storageUrl);
-            doc.setStatus(DocumentStatus.PARSING);
-            doc.setFailureCode(null);
-            doc.setFailureMessage(null);
-            doc.setFailedAt(null);
-            doc = documentRepository.save(doc);
-
-            // 2. Extract text (Parsing via Python AI Service Parser)
-            if ("application/pdf".equalsIgnoreCase(contentType)) {
-                List<AiServiceClient.PythonPageResponse> parsedPages = aiServiceClient.parsePdf(content, originalName);
-                for (AiServiceClient.PythonPageResponse pPage : parsedPages) {
-                    DocumentPage page = DocumentPage.builder()
-                            .document(doc)
-                            .pageNumber(pPage.pageNumber)
-                            .text(pPage.text != null ? pPage.text.trim() : "")
-                            .build();
-                    pages.add(page);
-                }
-                documentPageRepository.saveAll(pages);
-                log.info("Extracted and structured {} pages via Python Parser for document ID: {}", pages.size(), doc.getId());
+            if (retry) {
+                originalName = doc.getName();
+                content = storageService.downloadFile(doc.getStorageUrl());
+                pages.addAll(documentPageRepository.findByDocumentIdOrderByPageNumberAsc(documentId));
             } else {
-                DocumentPage page = DocumentPage.builder()
-                        .document(doc)
-                        .pageNumber(1)
-                        .text(new String(content))
-                        .build();
-                documentPageRepository.save(page);
-                pages.add(page);
+                String fileKey = UUID.randomUUID().toString() + "_" + originalName;
+                doc.setStorageUrl(storageService.uploadFile(fileKey, content, contentType));
+                doc.setStatus(DocumentStatus.PARSING);
+                doc.setFailureCode(null);
+                doc.setFailureMessage(null);
+                doc.setFailedAt(null);
+                doc = documentRepository.save(doc);
+            }
+
+            if (pages.isEmpty()) {
+                pages.addAll(extractPages(doc, content, originalName, contentType));
             }
 
             // Update status to INDEXING
@@ -159,5 +148,30 @@ public class DocumentAsyncProcessor {
                 }
             }
         }
+    }
+
+    private List<DocumentPage> extractPages(Document doc, byte[] content, String originalName, String contentType) {
+        List<DocumentPage> pages = new ArrayList<>();
+        if ("application/pdf".equalsIgnoreCase(contentType)) {
+            List<AiServiceClient.PythonPageResponse> parsedPages = aiServiceClient.parsePdf(content, originalName);
+            for (AiServiceClient.PythonPageResponse pPage : parsedPages) {
+                DocumentPage page = DocumentPage.builder()
+                        .document(doc)
+                        .pageNumber(pPage.pageNumber)
+                        .text(pPage.text != null ? pPage.text.trim() : "")
+                        .build();
+                pages.add(page);
+            }
+            log.info("Extracted and structured {} pages via Python Parser for document ID: {}", pages.size(), doc.getId());
+        } else {
+            DocumentPage page = DocumentPage.builder()
+                    .document(doc)
+                    .pageNumber(1)
+                    .text(new String(content))
+                    .build();
+            pages.add(page);
+        }
+        documentPageRepository.saveAll(pages);
+        return pages;
     }
 }

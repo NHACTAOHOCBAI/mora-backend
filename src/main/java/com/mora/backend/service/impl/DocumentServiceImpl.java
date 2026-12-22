@@ -13,6 +13,7 @@ import com.mora.backend.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -90,6 +91,41 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     @Override
+    @Transactional
+    public void retryFailedPdf(Long documentId) {
+        Document doc = documentRepository.findByIdForUpdate(documentId)
+                .orElseThrow(() -> new AppException(ErrorCode.DOCUMENT_NOT_FOUND));
+
+        User currentUser = userService.getCurrentUser();
+        SpaceRole role = getUserRole(doc.getSpace(), currentUser);
+        if (role == null || role == SpaceRole.VIEWER) {
+            throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
+        }
+        if (doc.getStatus() != DocumentStatus.FAILED || !"application/pdf".equalsIgnoreCase(doc.getContentType())
+                || doc.getStorageUrl() == null || doc.getStorageUrl().isBlank()) {
+            throw new AppException(ErrorCode.DOCUMENT_RETRY_UNAVAILABLE);
+        }
+        billingService.requireCanUseAi(doc.getSpace());
+
+        doc.setStatus(DocumentStatus.PARSING);
+        documentRepository.save(doc);
+
+        Long spaceId = doc.getSpace().getId();
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            documentAsyncProcessor.retryPdfAsync(documentId, spaceId);
+                        } catch (TaskRejectedException error) {
+                            documentRepository.restoreFailedRetry(documentId, DocumentStatus.FAILED, DocumentStatus.PARSING);
+                            throw new AppException(ErrorCode.DOCUMENT_RETRY_BUSY);
+                        }
+                    }
+                });
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Document getDocumentById(Long documentId) {
         var document = documentRepository.findById(documentId)
@@ -113,7 +149,7 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional
     public void deleteDocument(Long documentId) {
-        Document doc = documentRepository.findById(documentId)
+        Document doc = documentRepository.findByIdForUpdate(documentId)
                 .orElseThrow(() -> new AppException(ErrorCode.DOCUMENT_NOT_FOUND));
 
         User currentUser = userService.getCurrentUser();
@@ -126,6 +162,10 @@ public class DocumentServiceImpl implements DocumentService {
         if (!isOwner && !isUploader) {
             log.warn("User {} is neither owner nor uploader of doc {}, deletion denied", currentUser.getEmail(), documentId);
             throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
+        }
+
+        if (doc.getStatus() != DocumentStatus.READY && doc.getStatus() != DocumentStatus.FAILED) {
+            throw new AppException(ErrorCode.DOCUMENT_PROCESSING);
         }
 
         // 1. Delete from storage
