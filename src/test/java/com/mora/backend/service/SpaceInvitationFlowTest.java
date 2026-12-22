@@ -71,6 +71,21 @@ class SpaceInvitationFlowTest {
         assertTrue(json.contains("\"isAlreadyMember\":true"));
     }
 
+    @Test void adminSpaceResponsesReportMembershipRatherThanAdminPermissions() {
+        tx.executeWithoutResult(status -> {
+            guest = accounts.findById(guest.getId()).orElseThrow();
+            guest.setRole(Role.ROLE_ADMIN);
+        });
+        actor.set(guest);
+        assertNull(service.getSpaceById(spaceId).getCurrentUserRole());
+        service.joinSpaceByInviteCode(code);
+        assertEquals(SpaceRole.EDITOR, service.getSpaceById(spaceId).getCurrentUserRole());
+        var listedSpace = service.getAllSpaces().stream()
+                .filter(space -> spaceId.equals(space.getId())).findFirst().orElseThrow();
+        assertEquals(SpaceRole.EDITOR, listedSpace.getCurrentUserRole());
+        assertEquals(SpaceRole.OWNER, service.getUserRoleInSpace(spaceId, guest));
+    }
+
     @Test void repeatedJoinKeepsExistingRoleAndExpiredInvitationIsRejected() {
         assertEquals(SpaceRole.EDITOR, service.joinSpaceByInviteCode(code).getCurrentUserRole());
         tx.executeWithoutResult(status -> invitations.findById(invitationId).orElseThrow().setRole(SpaceRole.VIEWER));

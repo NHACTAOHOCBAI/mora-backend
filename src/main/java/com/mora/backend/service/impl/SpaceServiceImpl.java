@@ -83,7 +83,7 @@ public class SpaceServiceImpl implements SpaceService {
 
         return spaces.stream()
                 .map(space -> {
-                    SpaceRole role = getUserRoleInSpace(space.getId(), currentUser);
+                    SpaceRole role = getMembershipRole(space.getId(), currentUser);
                     int memberCount = spaceMemberRepository.findBySpaceId(space.getId()).size();
                     int docCount = documentRepository.findBySpaceId(space.getId()).size();
                     return convertToSpaceResponse(space, role, memberCount, docCount);
@@ -104,7 +104,7 @@ public class SpaceServiceImpl implements SpaceService {
                         (Space space) -> space.getLastActivityAt() != null ? space.getLastActivityAt() : space.getUpdatedAt(),
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(3)
-                .map(space -> convertToSpaceResponse(space, getUserRoleInSpace(space.getId(), currentUser),
+                .map(space -> convertToSpaceResponse(space, getMembershipRole(space.getId(), currentUser),
                         spaceMemberRepository.findBySpaceId(space.getId()).size(), documentRepository.findBySpaceId(space.getId()).size()))
                 .toList();
 
@@ -142,7 +142,7 @@ public class SpaceServiceImpl implements SpaceService {
                     return new AppException(ErrorCode.SPACE_NOT_FOUND);
                 });
 
-        SpaceRole userRole = getUserRoleInSpace(id, currentUser);
+        SpaceRole userRole = getMembershipRole(id, currentUser);
         if (currentUser.getRole() != Role.ROLE_ADMIN && userRole == null) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
@@ -199,7 +199,7 @@ public class SpaceServiceImpl implements SpaceService {
         space.setName(request.getName().trim());
         space.setDescription(request.getDescription() == null ? null : request.getDescription().trim());
         Space updated = spaceRepository.save(space);
-        return convertToSpaceResponse(updated, getUserRoleInSpace(id, currentUser),
+        return convertToSpaceResponse(updated, getMembershipRole(id, currentUser),
                 spaceMemberRepository.findBySpaceId(id).size(), documentRepository.findBySpaceId(id).size());
     }
 
@@ -412,7 +412,10 @@ public class SpaceServiceImpl implements SpaceService {
     public SpaceRole getUserRoleInSpace(Long spaceId, User user) {
         if (user == null) return null;
         if (user.getRole() == Role.ROLE_ADMIN) return SpaceRole.OWNER;
+        return getMembershipRole(spaceId, user);
+    }
 
+    private SpaceRole getMembershipRole(Long spaceId, User user) {
         Optional<SpaceMember> memberOpt = spaceMemberRepository.findBySpaceIdAndUserId(spaceId, user.getId());
         if (memberOpt.isPresent()) {
             return memberOpt.get().getRole();

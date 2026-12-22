@@ -848,11 +848,10 @@ Quy trình thực nghiệm tập trung vào chất lượng hỏi đáp trên c�
 
 | Minh chứng | Tệp lưu trong dự án |
 | --- | --- |
-| Tập câu hỏi phục vụ bảo vệ | `eval/datasets/golden_defense_v1.jsonl` |
-| Manifest của các PDF gốc | `eval/datasets/corpus_smoke_v1.json` |
-| Tập câu hỏi tài liệu mới | `eval/datasets/golden_generalization_v1.jsonl` |
-| Manifest của bộ tài liệu mới | `eval/datasets/corpus_generalization_v1.json` |
-| Quy trình đánh giá | `eval/README.md` và `eval/BENCHMARK_GUIDE.md` |
+| Tập câu hỏi dev | `eval/datasets/dev/questions.jsonl` |
+| Manifest corpus dev | `eval/datasets/dev/corpus.json` |
+| Bộ test trên PDF mới | [Chờ bổ sung PDF và câu hỏi test] |
+| Quy trình đánh giá | `eval/README.md` |
 | Báo cáo tổng hợp, kết quả từng ca và dấu vết của lượt dùng trong khóa luận | [Chờ kết quả benchmark đã chốt] |
 
 Khi đính kèm dữ liệu, ghi nguồn PDF và điều kiện sử dụng. Một ca minh họa nên gồm câu hỏi, đáp án hoặc tiêu chí tham chiếu, trang cần dẫn, phản hồi của Mora và căn cứ phân loại kết quả.
