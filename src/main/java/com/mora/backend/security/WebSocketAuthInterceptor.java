@@ -81,7 +81,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         if (StompCommand.SEND.equals(accessor.getCommand())) {
             String destination = accessor.getDestination();
             if (destination != null && SPACE_TOPIC_PATTERN.matcher(destination).matches()
-                    && (destination.endsWith("/ai-progress") || destination.endsWith("/messages"))) {
+                    && (destination.endsWith("/ai-progress") || destination.endsWith("/messages") || destination.endsWith("/notes"))) {
                 throw new SecurityException("This Space topic can only be published by the server");
             }
         }

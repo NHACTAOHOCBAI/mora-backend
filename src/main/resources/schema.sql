@@ -228,3 +228,24 @@ CREATE TABLE IF NOT EXISTS plan_change_history (
     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, from_plan VARCHAR(20),
     to_plan VARCHAR(20) NOT NULL, source VARCHAR(30) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS space_notes (
+    id BIGSERIAL PRIMARY KEY,
+    space_id BIGINT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    created_by_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    title VARCHAR(160) NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_space_notes_updated ON space_notes(space_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS space_note_updates (
+    id BIGSERIAL PRIMARY KEY,
+    note_id BIGINT NOT NULL REFERENCES space_notes(id) ON DELETE CASCADE,
+    revision BIGINT NOT NULL,
+    update_id UUID NOT NULL,
+    payload BYTEA NOT NULL,
+    UNIQUE (note_id, revision),
+    UNIQUE (note_id, update_id)
+);

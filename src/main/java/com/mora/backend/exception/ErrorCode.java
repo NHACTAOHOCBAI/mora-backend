@@ -48,7 +48,9 @@ public enum ErrorCode {
     INVALID_REQUEST_PARAMETER(1030, "Tham số yêu cầu không hợp lệ", HttpStatus.BAD_REQUEST),
     SPACE_QUOTA_EXCEEDED(1044, "Gói hiện tại đã đạt giới hạn số Space. Vui lòng nâng cấp gói.", HttpStatus.CONFLICT),
     AI_TOKEN_QUOTA_EXCEEDED(1045, "Gói hiện tại đã dùng hết quota token AI. Vui lòng nâng cấp gói hoặc chờ chu kỳ mới.", HttpStatus.TOO_MANY_REQUESTS),
-    PLAN_DOWNGRADE_BLOCKED(1046, "Bạn đang sở hữu nhiều Space hơn giới hạn của gói muốn hạ.", HttpStatus.CONFLICT)
+    PLAN_DOWNGRADE_BLOCKED(1046, "Bạn đang sở hữu nhiều Space hơn giới hạn của gói muốn hạ.", HttpStatus.CONFLICT),
+    SPACE_NOTE_NOT_FOUND(1052, "Không tìm thấy ghi chú", HttpStatus.NOT_FOUND),
+    SPACE_NOTE_UPDATE_CONFLICT(1053, "Mã cập nhật ghi chú đã được sử dụng", HttpStatus.CONFLICT)
     ;
 
     private final int code;
