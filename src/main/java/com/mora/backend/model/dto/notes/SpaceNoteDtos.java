@@ -18,5 +18,5 @@ public final class SpaceNoteDtos {
     public record TitleRequest(@NotBlank @Size(max = 160) String title) {}
     public record UpdateRequest(@NotNull UUID updateId, @NotBlank @Size(max = 524288) String data) {}
     public record Acknowledgment(long revision) {}
-    public record Changed(Long noteId, long revision, String kind) {}
+    public record Changed(Long noteId, long revision, String kind, UUID updateId) {}
 }

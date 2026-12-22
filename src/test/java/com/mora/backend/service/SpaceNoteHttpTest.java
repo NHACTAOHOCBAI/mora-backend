@@ -82,6 +82,7 @@ class SpaceNoteHttpTest {
                 String signal = frames.poll(5, TimeUnit.SECONDS);
                 assertNotNull(signal);
                 assertTrue(signal.contains("\"kind\":\"content\""), signal);
+                assertTrue(signal.contains("\"updateId\":\"" + firstId + "\""), signal);
                 assertFalse(signal.contains("AQID"));
                 assertRevision(request(http, editor, "POST", notePath + "/updates", update), 1);
                 assertEquals(409, request(http, editor, "POST", notePath + "/updates", update(firstId, "CQ==")).statusCode());

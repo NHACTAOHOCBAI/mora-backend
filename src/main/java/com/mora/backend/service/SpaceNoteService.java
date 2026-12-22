@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -50,7 +51,7 @@ public class SpaceNoteService {
         var note = notes.save(SpaceNote.builder()
                 .space(access.space()).createdBy(access.user()).title("Ghi chú chưa có tiêu đề")
                 .updatedAt(Instant.now()).build());
-        announce(spaceId, note, "metadata");
+        announce(spaceId, note, "metadata", null);
         return describe(note, access);
     }
 
@@ -75,7 +76,7 @@ public class SpaceNoteService {
         var note = lockedNote(spaceId, noteId);
         note.setTitle(request.title().strip());
         note.setUpdatedAt(Instant.now());
-        announce(spaceId, note, "metadata");
+        announce(spaceId, note, "metadata", null);
         return describe(note, access);
     }
 
@@ -85,7 +86,7 @@ public class SpaceNoteService {
         var note = lockedNote(spaceId, noteId);
         if (!canDelete(note, access)) throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
         notes.delete(note);
-        announce(spaceId, note, "deleted");
+        announce(spaceId, note, "deleted", null);
     }
 
     @Transactional
@@ -113,7 +114,7 @@ public class SpaceNoteService {
         note.setUpdatedAt(Instant.now());
         updates.save(SpaceNoteUpdate.builder()
                 .note(note).revision(revision).updateId(request.updateId()).payload(payload).build());
-        announce(spaceId, note, "content");
+        announce(spaceId, note, "content", request.updateId());
         return new Acknowledgment(revision);
     }
 
@@ -139,8 +140,8 @@ public class SpaceNoteService {
                 && access.user().getId().equals(note.getCreatedBy().getId()));
     }
 
-    private void announce(Long spaceId, SpaceNote note, String kind) {
-        var event = new Changed(note.getId(), note.getRevision(), kind);
+    private void announce(Long spaceId, SpaceNote note, String kind, UUID updateId) {
+        var event = new Changed(note.getId(), note.getRevision(), kind, updateId);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
