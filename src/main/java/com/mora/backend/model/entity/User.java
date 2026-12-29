@@ -33,6 +33,13 @@ public class User {
     @Column(name = "password", nullable = false, length = 100)
     private String password;
 
+    @Column(name = "google_subject", unique = true, length = 255)
+    private String googleSubject;
+
+    public AuthProvider getAuthProvider() {
+        return googleSubject == null ? AuthProvider.LOCAL : AuthProvider.GOOGLE;
+    }
+
     @Column(name = "email", nullable = false, unique = true, length = 100)
     private String email;
 

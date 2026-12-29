@@ -77,7 +77,6 @@ class UserServiceImplTest {
 
     @Test
     void register_Success() {
-        when(userRepository.existsByEmail(registerRequest.getEmail())).thenReturn(false);
         when(passwordEncoder.encode(registerRequest.getPassword())).thenReturn("encoded_password");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -93,7 +92,7 @@ class UserServiceImplTest {
 
     @Test
     void register_UserExisted() {
-        when(userRepository.existsByEmail(registerRequest.getEmail())).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCase(registerRequest.getEmail())).thenReturn(true);
 
         AppException exception = assertThrows(AppException.class, () -> userService.register(registerRequest));
         assertEquals(ErrorCode.USER_EXISTED, exception.getErrorCode());

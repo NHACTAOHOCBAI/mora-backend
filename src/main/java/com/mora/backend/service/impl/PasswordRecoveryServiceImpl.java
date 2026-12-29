@@ -45,10 +45,10 @@ public class PasswordRecoveryServiceImpl implements PasswordRecoveryService {
         limiter.check("request-ip:" + hash(remoteAddress), 5, Duration.ofMinutes(15));
         limiter.check("email:" + hash(normalized), 1, Duration.ofSeconds(60));
         var found = users.findByEmailIgnoreCase(normalized);
-        if (found.isEmpty() || !found.get().isActive()) return;
+        if (found.isEmpty() || found.get().getGoogleSubject() != null || !found.get().isActive()) return;
         var user = users.findForPasswordReset(found.get().getId()).orElseThrow(
                 () -> new AppException(ErrorCode.RESET_LINK_INVALID));
-        if (!user.isActive()) return;
+        if (user.getGoogleSubject() != null || !user.isActive()) return;
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -84,7 +84,8 @@ public class PasswordRecoveryServiceImpl implements PasswordRecoveryService {
                 .orElseThrow(() -> new AppException(ErrorCode.RESET_LINK_INVALID));
         var token = tokens.findForUpdate(digest).orElseThrow(() -> new AppException(ErrorCode.RESET_LINK_INVALID));
         Instant now = clock.instant();
-        if (!user.isActive() || token.getUsedAt() != null || !token.getExpiresAt().isAfter(now)
+        if (user.getGoogleSubject() != null || !user.isActive()
+                || token.getUsedAt() != null || !token.getExpiresAt().isAfter(now)
                 || token.getCredentialVersion() != user.getCredentialVersion()) {
             throw new AppException(ErrorCode.RESET_LINK_INVALID);
         }

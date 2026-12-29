@@ -1,6 +1,7 @@
 package com.mora.backend.model.dto.response;
 
 import com.mora.backend.model.entity.Role;
+import com.mora.backend.model.entity.AuthProvider;
 import com.mora.backend.model.entity.PlanTier;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,6 +19,7 @@ public class UserResponse {
     private String email;
     private String fullName;
     private Role role;
+    private AuthProvider authProvider;
     private String avatarUrl;
     private boolean active;
     private LocalDateTime createdAt;

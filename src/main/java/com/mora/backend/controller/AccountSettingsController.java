@@ -50,6 +50,7 @@ public class AccountSettingsController {
     public ApiResponse<Void> revokeAll(@RequestBody Confirmation body) {
         AccountSessions.requireOwner();
         var user = users.getCurrentUser();
+        if (user.getGoogleSubject() != null) throw new AppException(ErrorCode.GOOGLE_ACCOUNT_REQUIRED);
         if (body.password() == null || !passwords.matches(body.password(), user.getPassword()))
             throw new AppException(ErrorCode.OLD_PASSWORD_INCORRECT);
         sessions.revokeAll(user.getId());

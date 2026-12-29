@@ -1,6 +1,7 @@
 package com.mora.backend.security;
 
 import com.mora.backend.model.entity.User;
+import com.mora.backend.model.entity.AuthProvider;
 import com.mora.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,6 +17,8 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email) {
         return principal(userRepository.findByEmail(email)
+                .or(() -> userRepository.findByEmailIgnoreCase(email))
+                .filter(user -> user.getAuthProvider() == AuthProvider.LOCAL)
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found")));
     }
 

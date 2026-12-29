@@ -58,7 +58,11 @@ public class UserServiceImpl implements UserService {
     public UserResponse register(RegisterRequest request) {
         log.info("Registering user: {}", request.getEmail());
 
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = request.getEmail().toLowerCase(java.util.Locale.ROOT);
+        if (userRepository.existsByEmailIgnoreCaseAndGoogleSubjectIsNotNull(email)) {
+            throw new AppException(ErrorCode.GOOGLE_ACCOUNT_REQUIRED);
+        }
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new AppException(ErrorCode.USER_EXISTED);
         }
 
@@ -66,7 +70,7 @@ public class UserServiceImpl implements UserService {
             throw new AppException(ErrorCode.RESET_PASSWORD_INVALID);
         User user = User.builder()
                 .password(passwordEncoder.encode(request.getPassword()))
-                .email(request.getEmail())
+                .email(email)
                 .fullName(request.getFullName())
                 .role(Role.ROLE_USER)
                 .active(true)
@@ -74,7 +78,11 @@ public class UserServiceImpl implements UserService {
 
         applyCurrentLegalAcceptance(user);
 
-        user = userRepository.save(user);
+        try {
+            user = userRepository.save(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
+            throw new AppException(ErrorCode.USER_EXISTED);
+        }
 
         return mapToUserResponse(user);
     }
@@ -82,6 +90,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request) {
+        if (userRepository.existsByEmailIgnoreCaseAndGoogleSubjectIsNotNull(request.getEmail())) {
+            throw new AppException(ErrorCode.GOOGLE_ACCOUNT_REQUIRED);
+        }
         log.info("Logging in user: {}", request.getEmail());
 
         try {
@@ -236,6 +247,9 @@ public class UserServiceImpl implements UserService {
         AccountSessions.requireOwner();
         User user = userRepository.findForPasswordReset(getCurrentUser().getId()).orElseThrow();
 
+        if (user.getGoogleSubject() != null) {
+            throw new AppException(ErrorCode.GOOGLE_ACCOUNT_REQUIRED);
+        }
         if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
             throw new AppException(ErrorCode.OLD_PASSWORD_INCORRECT);
         }
@@ -274,6 +288,7 @@ public class UserServiceImpl implements UserService {
                 .fullName(user.getFullName())
                 .role(user.getRole())
                 .emailVerifiedAt(user.getEmailVerifiedAt())
+                .authProvider(user.getAuthProvider())
                 .avatarUrl(user.getAvatarUrl())
                 .active(user.isActive())
                 .createdAt(user.getCreatedAt())
