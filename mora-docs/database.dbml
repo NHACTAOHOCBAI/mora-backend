@@ -1,0 +1,423 @@
+Project mora {
+  database_type: 'PostgreSQL'
+  Note: '''
+    Sơ đồ tổng hợp từ schema.sql và ánh xạ Hibernate JPA trong mã nguồn.
+    Các cột chỉ có trong DDL khởi tạo vẫn được thể hiện nếu chưa có lệnh xóa.
+    Qdrant lưu vector và metadata của các đoạn tài liệu ngoài PostgreSQL.
+  '''
+}
+
+Table users {
+  id bigint [pk, increment]
+  password varchar(100) [not null]
+  email varchar(100) [not null, unique]
+  full_name varchar(100) [not null]
+  role varchar(20) [not null, default: 'ROLE_USER']
+  avatar_url varchar(255)
+  active boolean [not null, default: true]
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [default: `CURRENT_TIMESTAMP`]
+  email_verified_at timestamp
+  credential_version bigint [not null, default: 0]
+  plan_tier varchar(20) [not null, default: 'FREE']
+  scheduled_plan_tier varchar(20)
+  plan_period_started_at timestamp
+  plan_period_ends_at timestamp
+  terms_accepted_version varchar(20)
+  terms_accepted_at timestamp
+  privacy_accepted_version varchar(20)
+  privacy_accepted_at timestamp
+}
+
+Table user_sessions {
+  id uuid [pk]
+  user_id bigint [not null]
+  impersonation boolean [not null, default: false]
+  device varchar(255)
+  created_at timestamptz [not null]
+  last_active_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+
+  indexes {
+    (user_id, revoked_at, expires_at) [name: 'idx_user_sessions_active']
+  }
+}
+
+Table user_preferences {
+  user_id bigint [pk]
+  theme varchar(16) [not null, default: 'SYSTEM']
+  space_invitation boolean [not null, default: true]
+  space_members boolean [not null, default: true]
+  document_ready boolean [not null, default: true]
+  document_failed boolean [not null, default: true]
+  study_sets boolean [not null, default: true]
+  ai_quota boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table email_verification_tokens {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  token_hash varchar(64) [not null, unique]
+  created_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  used_at timestamptz
+  invalidated_at timestamptz
+
+  indexes {
+    (user_id, created_at) [name: 'idx_email_verification_user']
+  }
+}
+
+Table password_reset_tokens {
+  id bigint [pk, increment]
+  token_hash varchar(64) [not null, unique]
+  user_id bigint [not null]
+  credential_version bigint [not null]
+  created_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  used_at timestamptz
+
+  indexes {
+    user_id
+  }
+}
+
+Table spaces {
+  id bigint [pk, increment]
+  name varchar(100) [not null]
+  description text
+  avatar_url varchar(255)
+  created_by bigint [note: 'Cột do schema.sql khai báo. JPA ánh xạ chủ không gian qua user_id']
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [default: `CURRENT_TIMESTAMP`]
+  last_activity_at timestamp
+  user_id bigint
+  chat_summary text
+
+  indexes {
+    `last_activity_at DESC` [name: 'idx_spaces_last_activity_at']
+  }
+}
+
+Table space_members {
+  id bigint [pk, increment]
+  space_id bigint [not null]
+  user_id bigint [not null]
+  role varchar(20) [not null, default: 'MEMBER']
+  joined_at timestamp [default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (space_id, user_id) [unique]
+  }
+}
+
+Table space_invitations {
+  id bigint [pk, increment]
+  space_id bigint [not null]
+  inviter_id bigint [not null]
+  invite_code varchar(64) [not null, unique]
+  role varchar(20) [not null, default: 'EDITOR']
+  status varchar(20) [not null, default: 'PENDING']
+  expires_at timestamp
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [default: `CURRENT_TIMESTAMP`]
+}
+
+Table space_member_invitations {
+  id bigint [pk, increment]
+  space_id bigint [not null]
+  inviter_id bigint [not null]
+  invitee_id bigint [not null]
+  role varchar(20) [not null, default: 'EDITOR']
+  status varchar(20) [not null, default: 'PENDING']
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (invitee_id, status) [name: 'idx_member_invites_invitee_status']
+  }
+}
+
+Table documents {
+  id bigint [pk, increment]
+  space_id bigint [not null]
+  uploader_id bigint [note: 'Cột do schema.sql khai báo. JPA ánh xạ người tải lên qua uploaded_by_id']
+  name varchar(255) [not null]
+  file_url varchar(500) [not null]
+  file_size bigint
+  mime_type varchar(100)
+  total_pages int [default: 0]
+  status varchar(20) [not null, default: 'PROCESSING']
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [default: `CURRENT_TIMESTAMP`]
+  failure_code varchar(80)
+  failure_message varchar(500)
+  failed_at timestamp
+  storage_url varchar(2048) [not null]
+  content_type varchar(255)
+  uploaded_by_id bigint
+  outline_status varchar(255)
+  outline_json text
+  outline_requested_at timestamp
+  summary_status varchar(255)
+  summary_json text
+  summary_requested_at timestamp
+}
+
+Table document_pages {
+  id bigint [pk, increment]
+  document_id bigint [not null]
+  page_number int [not null]
+  text text
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+}
+
+Table document_user_states {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  document_id bigint [not null]
+  is_favorite boolean [not null]
+  last_read_page int
+  last_opened_at timestamptz
+  page_count int
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, document_id) [unique]
+  }
+}
+
+Table document_bookmarks {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  document_id bigint [not null]
+  page_number int [not null]
+  label varchar(200) [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, document_id, page_number) [unique]
+  }
+}
+
+Table chat_messages {
+  id bigint [pk, increment]
+  space_id bigint
+  document_id bigint
+  sender_id bigint [note: 'Cột do schema.sql khai báo. JPA ánh xạ tài khoản gửi qua user_id']
+  message_type varchar(20) [not null, default: 'SPACE']
+  question text [not null]
+  answer text [not null]
+  citations text [note: 'Trích dẫn nguồn lưu dạng JSON, không có khóa ngoại']
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+  request_id uuid
+  sender varchar(255) [not null]
+  text text [not null]
+  user_id bigint
+  selected_document_ids text [note: 'Danh sách ID tài liệu dạng JSON, liên kết logic tới documents.id']
+}
+
+Table message_pins {
+  message_id bigint [pk]
+  pinned_by_user_id bigint [not null, note: 'Liên kết logic tới users.id, không có khóa ngoại']
+  pinned_by_name varchar(255) [not null]
+  pinned_at timestamp [not null]
+}
+
+Table ai_chat_turns {
+  user_id bigint [not null, note: 'Liên kết logic tới users.id, không có khóa ngoại']
+  space_id bigint [not null, note: 'Liên kết logic tới spaces.id, không có khóa ngoại']
+  request_id varchar(36) [not null]
+  content_hash varchar(64) [not null]
+  status varchar(20) [not null]
+  response_json text
+  attempt_id varchar(36)
+  lease_expires_at timestamptz
+
+  indexes {
+    (user_id, space_id, request_id) [pk]
+  }
+}
+
+Table notifications {
+  id bigint [pk, increment]
+  recipient_id bigint [not null]
+  actor_id bigint
+  type varchar(255) [not null]
+  space_id bigint [note: 'Liên kết logic tới spaces.id, không có khóa ngoại']
+  target_id bigint [note: 'Đích phụ thuộc loại thông báo, không có khóa ngoại']
+  event_key varchar(255) [not null]
+  metadata jsonb
+  read_at timestamptz
+  deleted_at timestamptz
+  created_at timestamptz [not null]
+
+  indexes {
+    (recipient_id, event_key) [unique]
+    (recipient_id, deleted_at, created_at, id)
+    (recipient_id, deleted_at, read_at)
+  }
+}
+
+Table space_notes {
+  id bigint [pk, increment]
+  space_id bigint [not null]
+  created_by_id bigint
+  title varchar(160) [not null]
+  revision bigint [not null, default: 0]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (space_id, updated_at) [name: 'idx_space_notes_updated']
+  }
+}
+
+Table space_note_updates {
+  id bigint [pk, increment]
+  note_id bigint [not null]
+  revision bigint [not null]
+  update_id uuid [not null]
+  payload bytea [not null]
+
+  indexes {
+    (note_id, revision) [unique]
+    (note_id, update_id) [unique]
+  }
+}
+
+Table study_sets {
+  id bigint [pk, increment]
+  title varchar(255) [not null]
+  space_id bigint [not null]
+  created_by_id bigint
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+}
+
+Table study_set_documents {
+  id bigint [pk, increment]
+  study_set_id bigint [not null]
+  document_id bigint [not null]
+
+  indexes {
+    (study_set_id, document_id) [unique]
+  }
+}
+
+Table flashcards {
+  id bigint [pk, increment]
+  study_set_id bigint [not null]
+  front text [not null]
+  back text [not null]
+  document_id bigint [note: 'Liên kết logic tới documents.id, không có khóa ngoại']
+  document_name varchar(255)
+  page_number int [note: 'Số trang nguồn trong tài liệu được trích dẫn']
+  source_quote text
+}
+
+Table quiz_questions {
+  id bigint [pk, increment]
+  study_set_id bigint [not null]
+  question text [not null]
+  options_json text [not null]
+  correct_option_index int [not null]
+  explanation text [not null]
+  document_id bigint [note: 'Liên kết logic tới documents.id, không có khóa ngoại']
+  document_name varchar(255)
+  page_number int [note: 'Số trang nguồn trong tài liệu được trích dẫn']
+  source_quote text
+}
+
+Table plan_change_history {
+  id bigint [pk, increment]
+  user_id bigint [not null, note: 'Liên kết logic tới users.id, không có khóa ngoại']
+  from_plan varchar(20)
+  to_plan varchar(20) [not null]
+  source varchar(30) [not null]
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+}
+
+Table ai_runtime_config {
+  id bigint [pk]
+  encrypted_api_key text
+  key_fingerprint varchar(16)
+  chat_model varchar(128) [not null]
+  parser_model varchar(128) [not null]
+  embedding_model varchar(128) [not null]
+  vnd_per_usd float8 [not null]
+  pricing_version varchar(32) [not null]
+  model_prices_json text [not null]
+  updated_by_id bigint [note: 'Liên kết logic tới users.id, không có khóa ngoại']
+  updated_at timestamp
+}
+
+Table ai_settings_history {
+  id bigint [pk, increment]
+  saved_at timestamptz [not null]
+  actor_id bigint [not null, note: 'Liên kết logic tới users.id, không có khóa ngoại']
+  actor_name varchar(255) [not null]
+  changes_json text [not null]
+}
+
+Table ai_usage_events {
+  id bigint [pk, increment]
+  operation varchar(64) [not null]
+  model varchar(128) [not null]
+  input_tokens bigint [not null, default: 0]
+  output_tokens bigint [not null, default: 0]
+  cached_input_tokens bigint [not null, default: 0]
+  total_tokens bigint [not null, default: 0]
+  estimated_cost_vnd numeric(18,2) [not null, default: 0]
+  pricing_version varchar(32)
+  space_id bigint [note: 'Liên kết logic tới spaces.id, không có khóa ngoại']
+  document_id bigint [note: 'Liên kết logic tới documents.id, không có khóa ngoại']
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+  user_id bigint [note: 'Liên kết logic tới users.id, không có khóa ngoại']
+
+  indexes {
+    created_at [name: 'idx_ai_usage_created_at']
+    operation [name: 'idx_ai_usage_operation']
+    (user_id, created_at) [name: 'idx_ai_usage_user_created_at']
+  }
+}
+
+Ref: spaces.created_by > users.id [delete: set null]
+Ref: space_members.space_id > spaces.id [delete: cascade]
+Ref: space_members.user_id > users.id [delete: cascade]
+Ref: space_invitations.space_id > spaces.id [delete: cascade]
+Ref: space_invitations.inviter_id > users.id [delete: cascade]
+Ref: space_member_invitations.space_id > spaces.id [delete: cascade]
+Ref: space_member_invitations.inviter_id > users.id [delete: cascade]
+Ref: space_member_invitations.invitee_id > users.id [delete: cascade]
+Ref: documents.space_id > spaces.id [delete: cascade]
+Ref: documents.uploader_id > users.id [delete: set null]
+Ref: document_pages.document_id > documents.id [delete: cascade]
+Ref: chat_messages.space_id > spaces.id [delete: cascade]
+Ref: chat_messages.document_id > documents.id [delete: set null]
+Ref: chat_messages.sender_id > users.id [delete: set null]
+Ref: study_sets.space_id > spaces.id [delete: cascade]
+Ref: study_sets.created_by_id > users.id [delete: set null]
+Ref: study_set_documents.study_set_id > study_sets.id [delete: cascade]
+Ref: study_set_documents.document_id > documents.id [delete: cascade]
+Ref: flashcards.study_set_id > study_sets.id [delete: cascade]
+Ref: quiz_questions.study_set_id > study_sets.id [delete: cascade]
+Ref: user_sessions.user_id > users.id [delete: cascade]
+Ref: users.id - user_preferences.user_id [delete: cascade]
+Ref: email_verification_tokens.user_id > users.id [delete: cascade]
+Ref: space_notes.space_id > spaces.id [delete: cascade]
+Ref: space_notes.created_by_id > users.id [delete: set null]
+Ref: space_note_updates.note_id > space_notes.id [delete: cascade]
+Ref: spaces.user_id > users.id
+Ref: documents.uploaded_by_id > users.id
+Ref: chat_messages.user_id > users.id
+Ref: password_reset_tokens.user_id > users.id [delete: cascade]
+Ref: document_user_states.user_id > users.id [delete: cascade]
+Ref: document_user_states.document_id > documents.id [delete: cascade]
+Ref: document_bookmarks.user_id > users.id [delete: cascade]
+Ref: document_bookmarks.document_id > documents.id [delete: cascade]
+Ref: chat_messages.id - message_pins.message_id [delete: cascade]
+Ref: notifications.recipient_id > users.id [delete: cascade]
+Ref: notifications.actor_id > users.id [delete: set null]
