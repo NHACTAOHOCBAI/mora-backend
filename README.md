@@ -20,7 +20,7 @@ Khi người dùng tải tài liệu, Backend lưu metadata và tệp, sau đó 
 ## Khả năng chính
 
 - Xác thực email/mật khẩu bằng JWT, hồ sơ, avatar, đổi/khôi phục mật khẩu và chấp nhận văn bản pháp lý.
-- Tạo, quản lý và tham gia Space; quản lý thành viên, lời mời và phân quyền OWNER/MEMBER.
+- Tạo, quản lý và tham gia Space; quản lý thành viên, lời mời và phân quyền theo vai trò trong Space.
 - Tải/xóa PDF, lưu metadata và điều phối parse/index qua AI Service.
 - Chat nhóm và hỏi AI trong Space; lịch sử, citation, ghim tin nhắn và typing indicator qua STOMP.
 - Tạo, lấy, chấm điểm và xóa bộ ôn tập/quiz theo Space.
@@ -78,6 +78,8 @@ API có prefix `/api`. Schema tương tác có tại `http://localhost:8080/swag
 | Tài liệu | `/api/documents/upload`, `/api/documents/space/{spaceId}` |
 | Chat & pin | `/api/chat/space`, `/api/chat/space/message`, `/api/chat/space/{spaceId}/pins` |
 | Ôn tập | `/api/spaces/{spaceId}/study-sets`, `/api/study-sets/{id}/quiz/grade` |
+| Ghi chú và thư viện | `/api/spaces/{spaceId}/notes`, `/api/library/documents`, `/api/library/bookmarks` |
+| Thông báo và gói sử dụng | `/api/notifications`, `/api/billing/plans`, `/api/billing/entitlement` |
 | Admin | `/api/admin/dashboard`, `/api/admin/users`, `/api/admin/spaces`, `/api/admin/documents` |
 
 
@@ -86,9 +88,9 @@ API có prefix `/api`. Schema tương tác có tại `http://localhost:8080/swag
 Backend là lớp bảo mật, lưu vết và realtime của chatbot; Frontend không gọi AI Service trực tiếp.
 
 1. `POST /api/chat/space` xác thực JWT và kiểm tra quyền truy cập space.
-2. Backend lấy các trang thuộc document được chọn, lịch sử do client gửi và bản tóm tắt hội thoại của space; sau đó lưu câu hỏi với loại `AI_QUERY` vào PostgreSQL.
-3. Câu hỏi được broadcast tới `/topic/spaces/{spaceId}/messages`, rồi `AiServiceClient` gọi `POST /api/chat` của AI Service với context, history và summary. AI Service tự quản lý OpenAI key/model.
-4. Khi nhận phản hồi, Backend lưu `AI_RESPONSE`, citation, câu hỏi đã cô đọng, prompt đã gửi và document đã chọn; phản hồi này lại được broadcast tới cùng topic.
+2. Backend xác định tài liệu và lịch sử hội thoại, lưu `AI_QUERY` và phát tới `/topic/spaces/{spaceId}/messages`.
+3. Backend gọi `POST /api/chat` tại `AI_SERVICE_URL`. Theo chiều ngược lại, AI dùng `BACKEND_URL` để đọc `GET /api/internal/ai-settings/runtime`, lấy trang trong phạm vi được cấp qua `POST /api/internal/chat-pages` và báo tiến độ qua `POST /api/internal/chat-progress`.
+4. Backend lưu phản hồi cùng citation và phát `AI_RESPONSE` để frontend hiển thị câu trả lời và mở trang nguồn.
 5. Sau mỗi 6 phản hồi assistant trong một space, Backend kích hoạt tác vụ tóm tắt hội thoại để cập nhật context dùng ở các lượt sau.
 
 Chat nhóm không đi qua AI: `POST /api/chat/space/message` chỉ kiểm tra quyền, lưu message và broadcast. Lịch sử được lấy qua `GET /api/chat/space/{spaceId}`; chỉ OWNER hoặc ADMIN được xóa qua `DELETE /api/chat/space/{spaceId}`.
@@ -159,7 +161,15 @@ Các nhóm cấu hình còn lại trong `.env.example` gồm `CORS_ALLOWED_ORIGI
    ./mvnw spring-boot:run
    ```
 
-Backend sẽ lắng nghe tại `http://localhost:8080`. Schema SQL được khởi tạo tự động; Hibernate tiếp tục cập nhật schema theo cấu hình hiện tại. Swagger UI có tại `http://localhost:8080/swagger-ui.html`.
+Trên Windows, chạy `.\mvnw.cmd spring-boot:run` từ thư mục backend. Kiểm tra `GET /actuator/health/liveness` trả về `status` bằng `UP`.
+
+Backend sẽ lắng nghe tại `http://localhost:8080`. Hibernate cập nhật schema rồi Spring chạy `src/main/resources/schema.sql`. Swagger UI có tại `http://localhost:8080/swagger-ui.html`.
+
+[Script dữ liệu chụp màn hình](scripts/screenshot-demo.sql) chỉ chạy trên database `mora_screenshot_demo` đã có schema và Space demo. Trước khi chạy, tải `doc_slide.pdf`, `doc_table.pdf` và `doc_tech.pdf` qua API tài liệu. Trong hai Space 91101 và 91102 phải có đúng một bản READY của mỗi tên. Nếu thiếu, script dừng và giao dịch được hoàn tác. Khi đủ dữ liệu, chạy từ thư mục backend bằng tài khoản PostgreSQL có quyền ghi:
+
+```powershell
+psql -h localhost -p 5433 -U postgres -d mora_screenshot_demo -v demo_password='mat-khau-demo-local' -f scripts/screenshot-demo.sql
+```
 
 Lệnh kiểm tra/build:
 
@@ -189,14 +199,7 @@ và `JWT_EXPIRATION_MS` là bắt buộc. CORS REST/WebSocket dùng
 Backend không còn tự tạo admin. Chỉ bật seed ở local khi đặt
 `MORA_ADMIN_SEED_ENABLED=true` cùng đủ bốn biến `MORA_ADMIN_*`.
 
-Để chạy toàn bộ Mora bằng Docker Compose, dùng repository
-[`../mora-infra`](../mora-infra/README.md):
-
-```bash
-cd ../mora-infra
-cp .env.example .env
-docker compose --env-file .env up --build
-```
+Xem [hướng dẫn triển khai](../deploy/README.md) để chạy các service cùng nhau.
 
 ## Lập lại chỉ mục OpenAI
 
@@ -208,12 +211,14 @@ Backend không lưu hoặc truyền key/model AI của người dùng. Không c�
 
 - [Mora Frontend](../mora-frontend/README.md): web client, landing page, Space và khu quản trị.
 - [Mora AI Service](../mora-ai/README.md): phân tích PDF, RAG, citation và ôn tập.
-- [Mora Infra](../mora-infra/README.md): chạy toàn bộ stack bằng Docker Compose.
+- [Cấu hình triển khai](../deploy/README.md): chạy toàn bộ stack bằng Docker Compose.
 
 
-### Tài khoản chỉ dùng email
+### Tài khoản và đăng nhập
 
 Đăng nhập nhận `{ "email": "person@example.com", "password": "..." }`; đăng ký nhận `email`, `fullName` và `password`. Thêm thành viên nhận `email` và `role`. Phản hồi tài khoản không còn account handle; chat hiển thị `fullName`, còn phản hồi thành viên có `email`.
+
+Frontend dùng Google Identity Services để lấy ID token và gửi tới `POST /api/auth/google`. Đặt `GOOGLE_CLIENT_ID` của backend bằng `VITE_GOOGLE_CLIENT_ID` của frontend để backend kiểm tra audience của token. Cấu hình origin của frontend cho Web client trên Google.
 
 JWT subject là user ID bất biến với `tokenVersion: 2`, vì vậy phiên cũ cần đăng nhập lại. Seed Admin nhận diện tài khoản qua `MORA_ADMIN_EMAIL`.
 
