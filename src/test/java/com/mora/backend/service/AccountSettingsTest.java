@@ -69,6 +69,64 @@ class AccountSettingsTest {
         return response.body();
     }
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test void deletesMemberWithLegacyForeignKeys() throws Exception {
+        jdbc.execute("create table document_section (document_id bigint references documents(id))");
+        jdbc.execute("create table user_ai_settings (user_id bigint references users(id))");
+        try {
+            jdbc.update("insert into user_ai_settings (user_id) values (?)", user.getId());
+            adminDeletesMemberWithChatAndTrashedContent(true);
+            assertEquals(0, jdbc.queryForObject("select count(*) from document_section", Integer.class));
+            assertEquals(0, jdbc.queryForObject("select count(*) from user_ai_settings", Integer.class));
+        } finally {
+            jdbc.execute("drop table document_section");
+            jdbc.execute("drop table user_ai_settings");
+        }
+    }
+
+    @Test void deletesMemberOnCurrentSchema() throws Exception {
+        adminDeletesMemberWithChatAndTrashedContent(false);
+    }
+
+    private void adminDeletesMemberWithChatAndTrashedContent(boolean legacy) throws Exception {
+        User admin = users.save(User.builder().fullName("Admin").email(java.util.UUID.randomUUID()+"@example.org")
+            .password("unused").role(Role.ROLE_ADMIN).active(true).build());
+        Long sharedId = tx.execute(status -> {
+            Space shared = Space.builder().name("Shared").user(admin).build();
+            em.persist(shared);
+            em.persist(ChatMessage.builder().space(shared).user(user).sender("user").text("keep").build());
+            for (boolean trashed : new boolean[]{false, true}) {
+                Space owned = Space.builder().name("Owned").user(user).build();
+                em.persist(owned);
+                Document doc = Document.builder().name("File").space(owned).uploadedBy(user).storageUrl("file").build();
+                em.persist(doc);
+                if (legacy) jdbc.update("insert into document_section (document_id) values (?)", doc.getId());
+                em.persist(ChatMessage.builder().space(owned).document(doc).sender("user").text("remove").build());
+                if (trashed) em.createNativeQuery("update spaces set trashed_at=current_timestamp where id=?1")
+                    .setParameter(1, owned.getId()).executeUpdate();
+            }
+            return shared.getId();
+        });
+        call(200, sessions.issue(new AccountPrincipal(admin), false), "DELETE", "admin/users/" + user.getId(), "");
+        assertFalse(users.existsById(user.getId()));
+        tx.executeWithoutResult(status -> {
+            assertEquals(0L, ((Number) em.createNativeQuery("select count(*) from spaces where user_id=?1")
+                .setParameter(1, user.getId()).getSingleResult()).longValue());
+            assertEquals("keep", em.createQuery("select m.text from ChatMessage m where m.space.id = :id and m.user is null", String.class)
+                .setParameter("id", sharedId).getSingleResult());
+        });
+    }
+
+    @Test void adminCanSeeMemberPlan() throws Exception {
+        user.setPlanTier(PlanTier.PRO);
+        users.save(user);
+        User admin = users.save(User.builder().fullName("Admin").email(java.util.UUID.randomUUID()+"@example.org")
+            .password("unused").role(Role.ROLE_ADMIN).active(true).build());
+        String detail = call(200, sessions.issue(new AccountPrincipal(admin), false), "GET", "admin/users/" + user.getId(), "");
+        assertTrue(detail.contains("\"planTier\":\"PRO\""));
+    }
+
     @Test void deviceOwnershipAndRevocation() throws Exception {
         String other = sessions.issue(new AccountPrincipal(user),false);
         String impersonation = sessions.issue(new AccountPrincipal(user),true);

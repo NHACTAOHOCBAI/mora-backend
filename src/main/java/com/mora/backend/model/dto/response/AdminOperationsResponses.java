@@ -1,6 +1,7 @@
 package com.mora.backend.model.dto.response;
 
 import com.mora.backend.model.entity.DocumentStatus;
+import com.mora.backend.model.entity.PlanTier;
 import com.mora.backend.model.entity.Role;
 import com.mora.backend.model.entity.SpaceRole;
 import lombok.AllArgsConstructor;
@@ -94,6 +95,7 @@ public final class AdminOperationsResponses {
 
     @Data @Builder @NoArgsConstructor @AllArgsConstructor
     public static class UserDetail {
+        private PlanTier planTier;
         private Long id; private String email; private String fullName; private String avatarUrl; private Role role; private boolean active;
         private LocalDateTime createdAt; private LocalDateTime updatedAt; private List<SpaceSummary> ownedSpaces;
         private List<SpaceSummary> memberSpaces; private List<DocumentSummary> uploadedDocuments;

@@ -5,6 +5,7 @@ import com.mora.backend.model.dto.request.AdminUserUpdateRequest;
 import com.mora.backend.model.dto.response.ApiResponse;
 import com.mora.backend.model.dto.response.UserResponse;
 import com.mora.backend.service.UserService;
+import com.mora.backend.model.entity.Role;
 import com.mora.backend.service.BillingService;
 import com.mora.backend.repository.UserRepository;
 import com.mora.backend.model.dto.request.PlanChangeRequest;
@@ -39,10 +40,12 @@ public class AdminUserController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int limit,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "id") String sortBy,
             @RequestParam(defaultValue = "ASC") String sortOrder
     ) {
-        PageResponse<UserResponse> response = userService.getAllUsers(page, limit, search, sortBy, sortOrder);
+        PageResponse<UserResponse> response = userService.getAllUsers(page, limit, search, sortBy, sortOrder, role, active);
         return ResponseEntity.ok(
                 ApiResponse.<PageResponse<UserResponse>>builder()
                         .message("Lấy danh sách người dùng thành công")

@@ -11,6 +11,7 @@ import com.mora.backend.model.dto.response.AuthResponse;
 import com.mora.backend.model.dto.response.UserResponse;
 import com.mora.backend.model.dto.response.PageResponse;
 import com.mora.backend.model.entity.User;
+import com.mora.backend.model.entity.Role;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -21,7 +22,7 @@ public interface UserService {
     AuthResponse login(LoginRequest request);
     User getCurrentUser();
     UserResponse getCurrentUserResponse();
-    PageResponse<UserResponse> getAllUsers(int page, int limit, String search, String sortBy, String sortOrder);
+    PageResponse<UserResponse> getAllUsers(int page, int limit, String search, String sortBy, String sortOrder, Role role, Boolean active);
     UserResponse updateUserByAdmin(Long id, AdminUserUpdateRequest request);
     void deleteUser(Long id);
     UserResponse updateProfile(UpdateProfileRequest request);

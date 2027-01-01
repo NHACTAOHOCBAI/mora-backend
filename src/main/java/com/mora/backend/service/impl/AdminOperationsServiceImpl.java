@@ -113,6 +113,7 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
         List<AdminOperationsResponses.SpaceSummary> joined = members.findByUserId(id).stream()
                 .map(SpaceMember::getSpace).filter(space -> !space.getUser().getId().equals(id)).map(this::spaceSummary).toList();
         return AdminOperationsResponses.UserDetail.builder().id(user.getId()).email(user.getEmail()).fullName(user.getFullName())
+                .planTier(user.getPlanTier())
                 .avatarUrl(user.getAvatarUrl()).role(user.getRole()).active(user.isActive()).createdAt(user.getCreatedAt()).updatedAt(user.getUpdatedAt())
                 .ownedSpaces(owned).memberSpaces(joined).uploadedDocuments(documents.findByUploadedById(id).stream().map(this::documentSummary).toList()).build();
     }
