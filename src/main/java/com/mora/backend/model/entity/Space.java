@@ -10,6 +10,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+@org.hibernate.annotations.SQLRestriction("trashed_at is null")
 @Entity
 @Table(name = "spaces")
 @Data
@@ -17,6 +18,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Space {
+
+    @Column(name = "trashed_at", insertable = false, updatable = false)
+    private LocalDateTime trashedAt;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

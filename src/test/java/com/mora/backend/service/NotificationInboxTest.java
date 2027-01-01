@@ -20,8 +20,10 @@ import static org.mockito.Mockito.*;
     "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.sql.init.mode=never"
 })
-@Import({NotificationDelivery.class, NotificationInbox.class})
+@Import({NotificationDelivery.class, NotificationInbox.class, AdminContentService.class})
 class NotificationInboxTest {
+    @Autowired AdminContentService moderation;
+    @Autowired jakarta.persistence.EntityManager em;
     @Autowired NotificationInbox inbox;
     @Autowired NotificationDelivery delivery;
     @Autowired UserRepository users;
@@ -53,6 +55,31 @@ class NotificationInboxTest {
             .invitee(guest).role(SpaceRole.EDITOR).build());
         delivery.invitation(i);
         return i;
+    }
+
+    @Test void trashAndRestorePreserveMembershipAndIndependentDocumentTrash() {
+        var request = new AdminContentService.Request("Nội dung trùng lặp");
+        members.save(SpaceMember.builder().user(guest).space(space).role(SpaceRole.EDITOR).build());
+        var doc = documents.save(Document.builder().name("PDF").storageUrl("file").space(space)
+            .uploadedBy(owner).status(DocumentStatus.READY).build());
+        em.flush();
+        moderation.moveToTrash(AdminContentService.Kind.documents, doc.getId(), request);
+        moderation.moveToTrash(AdminContentService.Kind.spaces, space.getId(), request);
+        em.flush();
+        em.clear();
+        assertTrue(spaces.findById(space.getId()).isEmpty());
+        assertTrue(members.findByUserId(guest.getId()).isEmpty());
+        assertTrue(moderation.trash(AdminContentService.Kind.documents).isEmpty());
+        var notices = inbox.list(NotificationInbox.Category.ALL, true, 10, null).items();
+        assertEquals(1, notices.size());
+        assertTrue(notices.getFirst().title().contains("đã bị khóa"));
+        assertTrue(notices.getFirst().message().contains(request.message()));
+        moderation.restore(AdminContentService.Kind.spaces, space.getId());
+        assertEquals(1, members.findByUserId(guest.getId()).size());
+        assertTrue(documents.findBySpaceId(space.getId()).isEmpty());
+        assertEquals(doc.getId(), moderation.trash(AdminContentService.Kind.documents).getFirst().id());
+        moderation.restore(AdminContentService.Kind.documents, doc.getId());
+        assertEquals(1, documents.findBySpaceId(space.getId()).size());
     }
 
     @Test void paginationReadDeleteAndDeduplication() {

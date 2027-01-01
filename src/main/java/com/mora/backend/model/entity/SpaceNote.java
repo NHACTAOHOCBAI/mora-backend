@@ -7,6 +7,7 @@ import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.Instant;
 
+@org.hibernate.annotations.SQLRestriction("space_id in (select visible.id from spaces visible where visible.trashed_at is null)")
 @Entity
 @Table(name = "space_notes", indexes = @Index(columnList = "space_id, updated_at"))
 @Getter @Setter @Builder @NoArgsConstructor @AllArgsConstructor

@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+@org.hibernate.annotations.SQLRestriction("space_id in (select visible.id from spaces visible where visible.trashed_at is null)")
 @Entity
 @Table(name = "study_sets")
 @Data @Builder @NoArgsConstructor @AllArgsConstructor

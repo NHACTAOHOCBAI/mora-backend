@@ -27,6 +27,7 @@ public enum ErrorCode {
     UNAUTHENTICATED(1006, "Không thể xác thực danh tính", HttpStatus.UNAUTHORIZED),
     UNAUTHORIZED(1007, "Bạn không có quyền truy cập chức năng này", HttpStatus.FORBIDDEN),
     DOCUMENT_RETRY_UNAVAILABLE(1049, "Chỉ có thể xử lý lại PDF bị lỗi khi tệp gốc còn trong hệ thống.", HttpStatus.CONFLICT),
+    CONTENT_PROCESSING(1060, "Tài liệu đang được xử lý. Vui lòng chờ xử lý xong rồi chuyển vào thùng rác.", HttpStatus.CONFLICT),
     DOCUMENT_RETRY_BUSY(1051, "Hệ thống đang bận. Vui lòng thử xử lý lại PDF sau.", HttpStatus.SERVICE_UNAVAILABLE),
     DOCUMENT_PROCESSING(1050, "Tài liệu đang được xử lý. Vui lòng đợi.", HttpStatus.CONFLICT),
     DOCUMENT_NOT_FOUND(1008, "Không tìm thấy tài liệu", HttpStatus.NOT_FOUND),

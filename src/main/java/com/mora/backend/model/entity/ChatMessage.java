@@ -10,6 +10,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+@org.hibernate.annotations.SQLRestriction("(space_id is null or space_id in (select visible.id from spaces visible where visible.trashed_at is null)) and (document_id is null or document_id in (select d.id from documents d where d.trashed_at is null))")
 @Entity
 @Table(name = "chat_messages")
 @Data

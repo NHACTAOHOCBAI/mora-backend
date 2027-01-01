@@ -25,8 +25,8 @@ public class NotificationInbox {
 
     public enum Category {
         ALL(NotificationType.values()),
-        SPACE(SPACE_INVITATION, SPACE_MEMBER_JOINED, SPACE_MEMBER_LEFT, SPACE_MEMBER_REMOVED),
-        DOCUMENT(DOCUMENT_READY, DOCUMENT_FAILED),
+        SPACE(ADMIN_SPACE_NOTICE, SPACE_INVITATION, SPACE_MEMBER_JOINED, SPACE_MEMBER_LEFT, SPACE_MEMBER_REMOVED),
+        DOCUMENT(ADMIN_DOCUMENT_NOTICE, DOCUMENT_READY, DOCUMENT_FAILED),
         STUDY(FLASHCARD_CREATED, QUIZ_CREATED),
         QUOTA(AI_QUOTA_WARNING, AI_QUOTA_EXHAUSTED);
         final List<NotificationType> types;
@@ -75,6 +75,10 @@ public class NotificationInbox {
                 title = "Hạn mức AI";
                 message = n.getType() == AI_QUOTA_WARNING ? "Bạn đã sử dụng 80% hạn mức AI trong kỳ."
                     : "Bạn đã sử dụng hết hạn mức AI trong kỳ.";
+            }
+            case ADMIN_SPACE_NOTICE, ADMIN_DOCUMENT_NOTICE -> {
+                title = n.getMetadata().get("title");
+                message = n.getMetadata().get("message");
             }
             case SPACE_MEMBER_REMOVED -> {
                 title = "Thay đổi thành viên";

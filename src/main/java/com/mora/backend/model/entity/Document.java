@@ -12,6 +12,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+@org.hibernate.annotations.SQLRestriction("trashed_at is null and space_id in (select visible.id from spaces visible where visible.trashed_at is null)")
 @Entity
 @Table(name = "documents")
 @Data
@@ -19,6 +20,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Document {
+
+    @Column(name = "trashed_at", insertable = false, updatable = false)
+    private LocalDateTime trashedAt;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
