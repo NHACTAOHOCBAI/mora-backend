@@ -20,7 +20,6 @@ import com.mora.backend.model.entity.Role;
 import com.mora.backend.model.entity.User;
 import com.mora.backend.core.LegalPolicy;
 import com.mora.backend.repository.UserRepository;
-import org.springframework.jdbc.core.JdbcTemplate;
 import com.mora.backend.security.AccountSessions;
 import com.mora.backend.security.AccountPrincipal;
 import com.mora.backend.service.UserService;
@@ -51,7 +50,6 @@ public class UserServiceImpl implements UserService {
     private final AccountSessions sessions;
     private final com.mora.backend.service.AvatarService avatars;
     private final AuthenticationManager authenticationManager;
-    private final JdbcTemplate jdbc;
 
     @Override
     @Transactional
@@ -128,6 +126,14 @@ public class UserServiceImpl implements UserService {
                     .fullName(user.getFullName())
                     .role(user.getRole())
                     .build();
+        } catch (org.springframework.security.authentication.BadCredentialsException invalid) {
+            var locked = userRepository.findByEmail(request.getEmail())
+                    .or(() -> userRepository.findByEmailIgnoreCase(request.getEmail()))
+                    .filter(account -> !account.isActive());
+            if (locked.isPresent() && passwordEncoder.matches(request.getPassword(), locked.get().getPassword())) {
+                throw new AppException(ErrorCode.ACCOUNT_LOCKED);
+            }
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
         } catch (Exception e) {
             log.warn("Login failed for user: {}. Reason: {}", request.getEmail(), e.getMessage());
             throw new AppException(ErrorCode.UNAUTHENTICATED);
@@ -143,7 +149,7 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         if (!user.isActive()) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+            throw new AppException(ErrorCode.ACCOUNT_LOCKED);
         }
 
         AccountSessions.requireOwner();
@@ -214,8 +220,6 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
-        if (!request.getActive()) sessions.revokeAll(id);
-        user.setActive(request.getActive());
         user.setRole(request.getRole());
 
         user = userRepository.save(user);
@@ -277,63 +281,13 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public void deleteUser(Long id) {
-        log.info("Deleting user ID: {}", id);
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
-        // Include trashed rows hidden by Hibernate's SQLRestriction.
-        List<Long> owned = jdbc.queryForList(
-                "select id from spaces where user_id = ? order by id for update", Long.class, id);
-        // Older installations retain these foreign keys outside the current JPA model.
-        if (!owned.isEmpty() && hasLegacyTable("document_section")) {
-            jdbc.update("""
-                    delete from document_section where document_id in (
-                        select d.id from documents d join spaces s on s.id = d.space_id where s.user_id = ?
-                    )
-                    """, id);
-        }
-        if (hasLegacyTable("user_ai_settings")) {
-            jdbc.update("delete from user_ai_settings where user_id = ?", id);
-        }
-        for (Long spaceId : owned) {
-            deleteOwnedSpace(spaceId);
-        }
-
-        // Preserve contributions in spaces belonging to other users.
-        jdbc.update("update chat_messages set user_id = null where user_id = ?", id);
-        jdbc.update("update documents set uploaded_by_id = null where uploaded_by_id = ?", id);
-        jdbc.update("update study_sets set created_by_id = null where created_by_id = ?", id);
-        jdbc.update("delete from space_member_invitations where inviter_id = ? or invitee_id = ?", id, id);
-        jdbc.update("delete from space_invitations where inviter_id = ?", id);
-        jdbc.update("delete from space_members where user_id = ?", id);
-
-        // Delete the user itself
-        sessions.revokeAll(id);
-        userRepository.delete(user);
-    }
-
-    private boolean hasLegacyTable(String name) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists (select 1 from information_schema.tables
-                    where table_schema = current_schema and lower(table_name) = ?)
-                """, Boolean.class, name));
-    }
-
-    private void deleteOwnedSpace(Long spaceId) {
-        String documents = "select id from documents where space_id = ?";
-        String sets = "select id from study_sets where space_id = ?";
-        jdbc.update("delete from chat_messages where space_id = ? or document_id in (" + documents + ")", spaceId, spaceId);
-        jdbc.update("delete from study_set_documents where study_set_id in (" + sets + ") or document_id in (" + documents + ")", spaceId, spaceId);
-        jdbc.update("delete from flashcards where study_set_id in (" + sets + ")", spaceId);
-        jdbc.update("delete from quiz_questions where study_set_id in (" + sets + ")", spaceId);
-        jdbc.update("delete from study_sets where space_id = ?", spaceId);
-        jdbc.update("delete from document_pages where document_id in (" + documents + ")", spaceId);
-        jdbc.update("delete from documents where space_id = ?", spaceId);
-        jdbc.update("delete from space_member_invitations where space_id = ?", spaceId);
-        jdbc.update("delete from space_invitations where space_id = ?", spaceId);
-        jdbc.update("delete from space_members where space_id = ?", spaceId);
-        jdbc.update("delete from spaces where id = ?", spaceId);
+    public UserResponse updateStatus(Long id, boolean active) {
+        AccountSessions.requireOwner();
+        if (!active && getCurrentUser().getId().equals(id)) throw new AppException(ErrorCode.SELF_LOCK);
+        User user = userRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (!active) sessions.revokeAll(id);
+        user.setActive(active);
+        return mapToUserResponse(user);
     }
 
     private UserResponse mapToUserResponse(User user) {

@@ -122,7 +122,7 @@ public class GoogleSignIn {
     }
 
     private AuthResponse issueSession(User user) {
-        if (!user.isActive()) throw new AppException(ErrorCode.UNAUTHENTICATED);
+        if (!user.isActive()) throw new AppException(ErrorCode.ACCOUNT_LOCKED);
         return AuthResponse.builder()
                 .token(sessions.issue(new AccountPrincipal(user), false))
                 .email(user.getEmail())

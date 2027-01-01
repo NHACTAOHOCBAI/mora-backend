@@ -24,6 +24,18 @@ public class AdminOperationsController {
     private final AdminOperationsService service;
     private final AiSettingsService aiSettings;
 
+    @GetMapping("/users/{id}/ai-usage")
+    public ResponseEntity<ApiResponse<AdminOperationsResponses.UsageSummary>> userUsage(
+            @PathVariable Long id, @RequestParam(defaultValue = "30") String range) {
+        return ok(service.userUsage(id, range));
+    }
+
+    @GetMapping("/spaces/{id}/ai-usage")
+    public ResponseEntity<ApiResponse<AdminOperationsResponses.UsageSummary>> spaceUsage(
+            @PathVariable Long id, @RequestParam(defaultValue = "30") String range) {
+        return ok(service.spaceUsage(id, range));
+    }
+
     @GetMapping("/ai-settings") public ResponseEntity<ApiResponse<AiSettingsService.SettingsView>> aiSettings() { return ok(aiSettings.get()); }
     @PutMapping("/ai-settings") public ResponseEntity<ApiResponse<AiSettingsService.SettingsView>> updateAiSettings(@RequestBody AiSettingsService.UpdateRequest request) { return ok(aiSettings.update(request)); }
     @PostMapping("/ai-settings/validate") public ResponseEntity<ApiResponse<AiSettingsService.ValidationResult>> validateAiSettings() { return ok(aiSettings.validate()); }

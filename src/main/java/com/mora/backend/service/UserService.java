@@ -24,7 +24,7 @@ public interface UserService {
     UserResponse getCurrentUserResponse();
     PageResponse<UserResponse> getAllUsers(int page, int limit, String search, String sortBy, String sortOrder, Role role, Boolean active);
     UserResponse updateUserByAdmin(Long id, AdminUserUpdateRequest request);
-    void deleteUser(Long id);
+    UserResponse updateStatus(Long id, boolean active);
     UserResponse updateProfile(UpdateProfileRequest request);
     UserResponse updateAvatar(MultipartFile file);
     void changePassword(ChangePasswordRequest request);

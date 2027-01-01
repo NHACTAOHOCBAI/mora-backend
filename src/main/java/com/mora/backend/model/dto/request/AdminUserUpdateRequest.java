@@ -7,9 +7,6 @@ import lombok.Data;
 @Data
 public class AdminUserUpdateRequest {
 
-    @NotNull(message = "Trạng thái active không được để trống")
-    private Boolean active;
-
     @NotNull(message = "Role không được để trống")
     private Role role;
 }

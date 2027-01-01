@@ -16,6 +16,7 @@ import java.util.Map;
 import java.math.BigDecimal;
 
 public final class AdminOperationsResponses {
+    public record UsageSummary(long totalTokens, BigDecimal totalCostVnd, boolean applicable) {}
     private AdminOperationsResponses() {}
 
     @Data @Builder @NoArgsConstructor @AllArgsConstructor

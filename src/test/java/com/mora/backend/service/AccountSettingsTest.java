@@ -71,51 +71,53 @@ class AccountSettingsTest {
 
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    @Test void deletesMemberWithLegacyForeignKeys() throws Exception {
-        jdbc.execute("create table document_section (document_id bigint references documents(id))");
-        jdbc.execute("create table user_ai_settings (user_id bigint references users(id))");
-        try {
-            jdbc.update("insert into user_ai_settings (user_id) values (?)", user.getId());
-            adminDeletesMemberWithChatAndTrashedContent(true);
-            assertEquals(0, jdbc.queryForObject("select count(*) from document_section", Integer.class));
-            assertEquals(0, jdbc.queryForObject("select count(*) from user_ai_settings", Integer.class));
-        } finally {
-            jdbc.execute("drop table document_section");
-            jdbc.execute("drop table user_ai_settings");
-        }
-    }
-
-    @Test void deletesMemberOnCurrentSchema() throws Exception {
-        adminDeletesMemberWithChatAndTrashedContent(false);
-    }
-
-    private void adminDeletesMemberWithChatAndTrashedContent(boolean legacy) throws Exception {
+    @Test void lockingRevokesSessionsAndUnlockingAllowsFreshLogin() throws Exception {
         User admin = users.save(User.builder().fullName("Admin").email(java.util.UUID.randomUUID()+"@example.org")
             .password("unused").role(Role.ROLE_ADMIN).active(true).build());
-        Long sharedId = tx.execute(status -> {
-            Space shared = Space.builder().name("Shared").user(admin).build();
-            em.persist(shared);
-            em.persist(ChatMessage.builder().space(shared).user(user).sender("user").text("keep").build());
-            for (boolean trashed : new boolean[]{false, true}) {
-                Space owned = Space.builder().name("Owned").user(user).build();
-                em.persist(owned);
-                Document doc = Document.builder().name("File").space(owned).uploadedBy(user).storageUrl("file").build();
-                em.persist(doc);
-                if (legacy) jdbc.update("insert into document_section (document_id) values (?)", doc.getId());
-                em.persist(ChatMessage.builder().space(owned).document(doc).sender("user").text("remove").build());
-                if (trashed) em.createNativeQuery("update spaces set trashed_at=current_timestamp where id=?1")
-                    .setParameter(1, owned.getId()).executeUpdate();
+        String auth = sessions.issue(new AccountPrincipal(admin), false);
+        String path = "admin/users/" + user.getId();
+        String login = "{\"email\":\""+user.getEmail()+"\",\"password\":\"before\"}";
+        String lock = "{\"active\":false}";
+        call(400, auth, "PATCH", "admin/users/" + admin.getId() + "/status", lock);
+        call(403, token, "PATCH", path + "/status", lock);
+        call(200, auth, "PATCH", path + "/status", lock);
+        call(401, token, "GET", "users/me", "");
+        call(403, auth, "POST", path + "/impersonate", "");
+        assertTrue(call(403, null, "POST", "auth/login", login).contains("bị khóa"));
+        call(200, auth, "PATCH", path + "/status", "{\"active\":true}");
+        call(401, token, "GET", "users/me", "");
+        call(200, null, "POST", "auth/login", login);
+        assertTrue(users.findById(user.getId()).orElseThrow().isActive());
+    }
+
+    @Test void usageFollowsRecordedOwnerAndSpace() throws Exception {
+        User admin = users.save(User.builder().fullName("Admin").email(java.util.UUID.randomUUID()+"@example.org")
+            .password("unused").role(Role.ROLE_ADMIN).active(true).build());
+        String auth = sessions.issue(new AccountPrincipal(admin), false);
+        Long sid = tx.execute(status -> {
+            var space = Space.builder().name("Shared").user(admin).build();
+            em.persist(space);
+            for (int days : new int[]{0, 8, 40}) {
+                var event = AiUsageEvent.builder().model("test").operation("chat").spaceId(space.getId())
+                    .userId(days == 0 ? null : user.getId()).totalTokens(10)
+                    .estimatedCostVnd(new java.math.BigDecimal("12.25")).build();
+                em.persist(event);
+                jdbc.update("update ai_usage_events set created_at=? where id=?",
+                    java.time.LocalDate.now().minusDays(days).atStartOfDay(), event.getId());
             }
-            return shared.getId();
+            return space.getId();
         });
-        call(200, sessions.issue(new AccountPrincipal(admin), false), "DELETE", "admin/users/" + user.getId(), "");
-        assertFalse(users.existsById(user.getId()));
-        tx.executeWithoutResult(status -> {
-            assertEquals(0L, ((Number) em.createNativeQuery("select count(*) from spaces where user_id=?1")
-                .setParameter(1, user.getId()).getSingleResult()).longValue());
-            assertEquals("keep", em.createQuery("select m.text from ChatMessage m where m.space.id = :id and m.user is null", String.class)
-                .setParameter("id", sharedId).getSingleResult());
-        });
+        String spacePath = "admin/spaces/" + sid + "/ai-usage";
+        String userPath = "admin/users/" + user.getId() + "/ai-usage";
+        call(403, token, "GET", spacePath, "");
+        call(400, auth, "GET", userPath + "?range=5", "");
+        assertTrue(call(200, auth, "GET", spacePath + "?range=7", "").contains("\"totalTokens\":10"));
+        assertTrue(call(200, auth, "GET", spacePath, "").contains("\"totalTokens\":20"));
+        assertTrue(call(200, auth, "GET", spacePath + "?range=all", "").contains("\"totalCostVnd\":36.75"));
+        assertTrue(call(200, auth, "GET", userPath + "?range=7", "").contains("\"totalTokens\":0"));
+        assertTrue(call(200, auth, "GET", userPath, "").contains("\"totalTokens\":10"));
+        assertTrue(call(200, auth, "GET", userPath + "?range=all", "").contains("\"totalTokens\":20"));
+        assertTrue(call(200, auth, "GET", "admin/users/" + admin.getId() + "/ai-usage", "").contains("\"applicable\":false"));
     }
 
     @Test void adminCanSeeMemberPlan() throws Exception {

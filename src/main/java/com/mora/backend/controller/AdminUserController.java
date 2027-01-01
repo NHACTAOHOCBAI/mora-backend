@@ -74,14 +74,11 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResponse.<EntitlementResponse>builder().message("Đã cập nhật gói người dùng").result(billingService.changePlan(user, request, "admin")).build());
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable Long id) {
-        userService.deleteUser(id);
-        return ResponseEntity.ok(
-                ApiResponse.<Void>builder()
-                        .message("Xóa người dùng thành công")
-                        .build()
-        );
+    public record StatusRequest(@jakarta.validation.constraints.NotNull Boolean active) {}
+
+    @PatchMapping("/{id}/status")
+    public ApiResponse<UserResponse> updateStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
+        return ApiResponse.<UserResponse>builder().result(userService.updateStatus(id, request.active())).build();
     }
 
     @PostMapping("/{id}/impersonate")

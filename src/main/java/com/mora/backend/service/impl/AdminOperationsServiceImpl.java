@@ -9,6 +9,7 @@ import com.mora.backend.model.entity.DocumentStatus;
 import com.mora.backend.model.entity.Space;
 import com.mora.backend.model.entity.SpaceMember;
 import com.mora.backend.model.entity.User;
+import com.mora.backend.model.entity.Role;
 import com.mora.backend.repository.DocumentRepository;
 import com.mora.backend.repository.SpaceMemberRepository;
 import com.mora.backend.repository.SpaceRepository;
@@ -44,6 +45,34 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
     private final DocumentRepository documents;
     private final SpaceMemberRepository members;
     private final AiUsageEventRepository aiUsage;
+
+    @Override
+    public AdminOperationsResponses.UsageSummary userUsage(Long id, String range) {
+        User user = users.findById(id).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        LocalDate end = LocalDate.now().plusDays(1);
+        LocalDateTime start = usageStart(range, end);
+        if (user.getRole() == Role.ROLE_ADMIN) {
+            return new AdminOperationsResponses.UsageSummary(0, BigDecimal.ZERO, false);
+        }
+        var totals = aiUsage.totalsForUser(id, start, end.atStartOfDay());
+        return new AdminOperationsResponses.UsageSummary(totals.getTokens(), totals.getCost(), true);
+    }
+
+    @Override
+    public AdminOperationsResponses.UsageSummary spaceUsage(Long id, String range) {
+        if (!spaces.existsById(id)) throw new AppException(ErrorCode.SPACE_NOT_FOUND);
+        LocalDate end = LocalDate.now().plusDays(1);
+        var totals = aiUsage.totalsForSpace(id, usageStart(range, end), end.atStartOfDay());
+        return new AdminOperationsResponses.UsageSummary(totals.getTokens(), totals.getCost(), true);
+    }
+
+    private LocalDateTime usageStart(String range, LocalDate end) {
+        return switch (range) {
+            case "7", "30" -> end.minusDays(Integer.parseInt(range)).atStartOfDay();
+            case "all" -> LocalDate.EPOCH.atStartOfDay();
+            default -> throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
+        };
+    }
 
     @Override
     public AdminOperationsResponses.Dashboard dashboard(int rangeDays) {

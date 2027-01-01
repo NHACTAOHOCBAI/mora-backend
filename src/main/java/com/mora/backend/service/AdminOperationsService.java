@@ -5,6 +5,8 @@ import com.mora.backend.model.dto.response.PageResponse;
 import com.mora.backend.model.entity.DocumentStatus;
 
 public interface AdminOperationsService {
+    AdminOperationsResponses.UsageSummary userUsage(Long id, String range);
+    AdminOperationsResponses.UsageSummary spaceUsage(Long id, String range);
     AdminOperationsResponses.Dashboard dashboard(int rangeDays);
     PageResponse<AdminOperationsResponses.SpaceSummary> spaces(int page, int limit, String search, String sortBy, String sortOrder);
     AdminOperationsResponses.SpaceDetail spaceDetail(Long id);
