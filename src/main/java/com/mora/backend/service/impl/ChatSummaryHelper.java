@@ -19,7 +19,7 @@ public class ChatSummaryHelper {
     private final SpaceRepository spaceRepository;
     private final AiServiceClient aiServiceClient;
 
-    @Async
+    @Async("aiTaskExecutor")
     @Transactional
     public void updateSpaceChatSummary(
             Long spaceId, 
@@ -38,7 +38,7 @@ public class ChatSummaryHelper {
             request.history = history;
             request.previousSummary = space.getChatSummary();
 
-            AiServiceClient.PythonSummarizeResponse response = aiServiceClient.callSummarize(request);
+            AiServiceClient.PythonSummarizeResponse response = aiServiceClient.callSummarize(request, spaceId);
             if (response != null && response.summary != null) {
                 space.setChatSummary(response.summary);
                 spaceRepository.save(space);

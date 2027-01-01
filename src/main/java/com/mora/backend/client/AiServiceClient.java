@@ -151,11 +151,11 @@ public class AiServiceClient {
         public List<AiUsageService.UsageItem> usage;
     }
 
-    public PythonSummarizeResponse callSummarize(PythonSummarizeRequest request) {
+    public PythonSummarizeResponse callSummarize(PythonSummarizeRequest request, Long spaceId) {
         String url = aiServiceUrl + "/api/chat/summarize";
         try {
             PythonSummarizeResponse response = restTemplate.postForObject(url, request, PythonSummarizeResponse.class);
-            if (response != null) usage.record(response.usage, null, null);
+            if (response != null) usage.record(response.usage, spaceId, null);
             return response;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             log.error("Failed to call Python AI service /api/chat/summarize. Error response: {}", e.getResponseBodyAsString(), e);
@@ -177,7 +177,7 @@ public class AiServiceClient {
         public List<AiUsageService.UsageItem> usage;
     }
 
-    public List<PythonPageResponse> parsePdf(byte[] pdfBytes, String fileName) {
+    public List<PythonPageResponse> parsePdf(byte[] pdfBytes, String fileName, Long spaceId, Long documentId) {
         String url = aiServiceUrl + "/api/parse";
 
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
@@ -205,7 +205,7 @@ public class AiServiceClient {
                         throw new AppException(ErrorCode.PDF_PROCESSING_FAILED);
                     }
                 }
-                usage.record(response.usage, null, null);
+                usage.record(response.usage, spaceId, documentId);
                 return response.pages;
             }
             throw new AppException(ErrorCode.PDF_PROCESSING_FAILED);

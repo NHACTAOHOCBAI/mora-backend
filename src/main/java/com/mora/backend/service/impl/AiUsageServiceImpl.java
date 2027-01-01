@@ -1,6 +1,8 @@
 package com.mora.backend.service.impl;
 
 import com.mora.backend.service.NotificationDelivery;
+import com.mora.backend.model.entity.Role;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.mora.backend.model.entity.AiUsageEvent;
 import com.mora.backend.repository.AiUsageEventRepository;
@@ -19,8 +21,14 @@ public class AiUsageServiceImpl implements AiUsageService {
     @Override @Transactional
     public void record(List<UsageItem> items, Long spaceId, Long documentId) {
         if (items == null || items.isEmpty()) return;
-        Long ownerId = spaceId == null ? null : spaces.findById(spaceId)
-                .map(space -> space.getUser() == null ? null : space.getUser().getId()).orElse(null);
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> Role.ROLE_ADMIN.name().equals(a.getAuthority()));
+        // A null billing account preserves the event for aggregate cost reporting.
+        Long ownerId = spaceId == null || admin ? null : spaces.findById(spaceId)
+                .map(space -> space.getUser())
+                .filter(owner -> owner.getRole() != Role.ROLE_ADMIN)
+                .map(owner -> owner.getId()).orElse(null);
         events.saveAll(items.stream().filter(item -> item != null && item.totalTokens() >= 0)
                 .map(item -> AiUsageEvent.builder().operation(safe(item.operation(), "unknown")).model(safe(item.model(), "unknown"))
                         .inputTokens(Math.max(0, item.inputTokens())).outputTokens(Math.max(0, item.outputTokens()))
@@ -30,7 +38,7 @@ public class AiUsageServiceImpl implements AiUsageService {
                         .userId(ownerId).build()).toList());
         long added = items.stream().filter(java.util.Objects::nonNull)
                 .mapToLong(item -> Math.max(0, item.totalTokens())).sum();
-        notifications.quota(ownerId, added);
+        if (ownerId != null) notifications.quota(ownerId, added);
     }
     private String safe(String value, String fallback) { return value == null || value.isBlank() ? fallback : value.substring(0, Math.min(value.length(), 128)); }
 }

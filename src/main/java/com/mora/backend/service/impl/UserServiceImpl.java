@@ -1,5 +1,6 @@
 package com.mora.backend.service.impl;
 
+import com.mora.backend.model.dto.request.CreateAccountRequest;
 import com.mora.backend.exception.AppException;
 import com.mora.backend.exception.ErrorCode;
 import com.mora.backend.model.dto.request.AdminUserUpdateRequest;
@@ -56,7 +57,16 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse register(RegisterRequest request) {
-        log.info("Registering user: {}", request.getEmail());
+        return createAccount(request, true);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse createMember(CreateAccountRequest request) {
+        return createAccount(request, false);
+    }
+
+    private UserResponse createAccount(CreateAccountRequest request, boolean acceptedLegalDocuments) {
 
         String email = request.getEmail().toLowerCase(java.util.Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCaseAndGoogleSubjectIsNotNull(email)) {
@@ -71,12 +81,12 @@ public class UserServiceImpl implements UserService {
         User user = User.builder()
                 .password(passwordEncoder.encode(request.getPassword()))
                 .email(email)
-                .fullName(request.getFullName())
+                .fullName(request.getFullName().trim())
                 .role(Role.ROLE_USER)
                 .active(true)
                 .build();
 
-        applyCurrentLegalAcceptance(user);
+        if (acceptedLegalDocuments) applyCurrentLegalAcceptance(user);
 
         try {
             user = userRepository.save(user);

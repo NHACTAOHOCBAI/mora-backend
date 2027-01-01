@@ -28,7 +28,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(value = AppException.class)
     public ResponseEntity<ApiResponse<Object>> handlingAppException(AppException exception) {
         ErrorCode errorCode = exception.getErrorCode();
-        return error(errorCode);
+        return ResponseEntity.status(errorCode.getStatusCode()).body(ApiResponse.<Object>builder()
+                .code(errorCode.getCode()).message(exception.getMessage()).build());
     }
 
     // Bắt lỗi Validation đầu vào (@Valid)

@@ -70,6 +70,8 @@ public class User {
     @Column(name = "scheduled_plan_tier", length = 20)
     private PlanTier scheduledPlanTier;
 
+    private Boolean downgradeBlocked;
+
     @Column(name = "plan_period_started_at")
     private LocalDateTime planPeriodStartedAt;
 

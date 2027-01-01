@@ -4,6 +4,8 @@ import lombok.*;
 import java.time.LocalDateTime;
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class EntitlementResponse {
+    private boolean unlimited;
+    private boolean downgradeBlocked;
     private PlanTier plan; private String planName; private int maxOwnedSpaces; private long tokenLimit;
     private long tokensUsed; private long tokensRemaining; private long ownedSpaces;
     private LocalDateTime periodStartedAt; private LocalDateTime periodEndsAt; private PlanTier scheduledPlan;

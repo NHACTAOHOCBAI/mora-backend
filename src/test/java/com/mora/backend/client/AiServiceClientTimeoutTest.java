@@ -34,7 +34,7 @@ class AiServiceClientTimeoutTest {
                 {"answerFound":true,"answer":"Answer"}
                 """, MediaType.APPLICATION_JSON));
 
-        assertEquals(1, client.parsePdf(new byte[]{1}, "lesson.pdf").size());
+        assertEquals(1, client.parsePdf(new byte[]{1}, "lesson.pdf", 1L, 7L).size());
         assertEquals("Answer", client.callChat(new AiServiceClient.PythonChatRequest()).answer);
         parse.verify();
         chat.verify();

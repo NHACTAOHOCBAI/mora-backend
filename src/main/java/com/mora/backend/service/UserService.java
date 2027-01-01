@@ -1,5 +1,6 @@
 package com.mora.backend.service;
 
+import com.mora.backend.model.dto.request.CreateAccountRequest;
 import com.mora.backend.model.dto.request.AdminUserUpdateRequest;
 import com.mora.backend.model.dto.request.LoginRequest;
 import com.mora.backend.model.dto.request.RegisterRequest;
@@ -15,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 public interface UserService {
+    UserResponse createMember(CreateAccountRequest request);
     UserResponse register(RegisterRequest request);
     AuthResponse login(LoginRequest request);
     User getCurrentUser();

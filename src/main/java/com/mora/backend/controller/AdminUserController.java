@@ -1,5 +1,6 @@
 package com.mora.backend.controller;
 
+import com.mora.backend.model.dto.request.CreateAccountRequest;
 import com.mora.backend.model.dto.request.AdminUserUpdateRequest;
 import com.mora.backend.model.dto.response.ApiResponse;
 import com.mora.backend.model.dto.response.UserResponse;
@@ -25,6 +26,13 @@ public class AdminUserController {
     private final UserService userService;
     private final BillingService billingService;
     private final UserRepository userRepository;
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<UserResponse>> createMember(@Valid @RequestBody CreateAccountRequest request) {
+        UserResponse member = userService.createMember(request);
+        return ResponseEntity.status(201).body(ApiResponse.<UserResponse>builder()
+                .message("Đã thêm thành viên").result(member).build());
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<UserResponse>>> getAllUsers(

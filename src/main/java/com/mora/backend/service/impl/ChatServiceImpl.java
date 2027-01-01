@@ -107,7 +107,7 @@ public class ChatServiceImpl implements ChatService {
         String correlationId = org.slf4j.MDC.get("chat_request_id");
         UUID requestId = request.getRequestId() != null ? request.getRequestId()
                 : correlationId != null ? UUID.fromString(correlationId) : UUID.randomUUID();
-        BillingService.AiAllowance allowance = billingService == null ? null : billingService.requireCanUseAi(space);
+        if (billingService != null) billingService.requireCanUseAi(space, currentUser);
 
         // Lấy danh sách tài liệu
         List<Document> documents;

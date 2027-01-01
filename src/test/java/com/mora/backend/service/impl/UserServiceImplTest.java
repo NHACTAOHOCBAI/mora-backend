@@ -91,6 +91,19 @@ class UserServiceImplTest {
     }
 
     @Test
+    void adminCreatedMemberMustAcceptLegalDocumentsPersonally() {
+        when(passwordEncoder.encode(registerRequest.getPassword())).thenReturn("encoded_password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        UserResponse member = userService.createMember(registerRequest);
+
+        assertEquals(Role.ROLE_USER, member.getRole());
+        assertTrue(member.isLegalAcceptanceRequired());
+        assertNull(member.getTermsAcceptedVersion());
+        assertNull(member.getPrivacyAcceptedVersion());
+    }
+
+    @Test
     void register_UserExisted() {
         when(userRepository.existsByEmailIgnoreCase(registerRequest.getEmail())).thenReturn(true);
 

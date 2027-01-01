@@ -13,52 +13,142 @@ import java.util.*;
 
 @Service @RequiredArgsConstructor
 public class BillingServiceImpl implements BillingService {
-    private final UserRepository users; private final SpaceRepository spaces; private final AiUsageEventRepository usage;
+    private final UserRepository users;
+    private final SpaceRepository spaces;
+    private final AiUsageEventRepository usage;
     private final PlanChangeHistoryRepository history;
-    @Override @Transactional public EntitlementResponse getEntitlement(User user) { return response(refresh(user)); }
-    @Override public List<PlanResponse> getPlans() { return Arrays.stream(PlanTier.values()).map(this::plan).toList(); }
-    @Override @Transactional public EntitlementResponse changePlan(User actor, PlanChangeRequest request, String source) {
-        User user = refresh(actor); PlanTier target = request.plan(); PlanTier current = user.getPlanTier();
-        if (target == current) return response(user);
+    private final jakarta.persistence.EntityManager entityManager;
+
+    @Override
+    public List<PlanResponse> getPlans() {
+        return Arrays.stream(PlanTier.values()).map(p -> PlanResponse.builder()
+                .code(p).name(p.getDisplayName()).maxOwnedSpaces(p.getMaxOwnedSpaces())
+                .tokenLimit(p.getMonthlyTokenLimit()).build()).toList();
+    }
+
+    @Override
+    @Transactional
+    public EntitlementResponse getEntitlement(User user) {
+        return response(refresh(user, false));
+    }
+
+    @Override
+    @Transactional
+    public EntitlementResponse changePlan(User actor, PlanChangeRequest request, String source) {
+        User user = refresh(actor, true);
+        if (isAdmin(user)) throw new AppException(ErrorCode.UNAUTHORIZED);
+        PlanTier target = request.plan();
+        PlanTier current = user.getPlanTier();
+        if (target == current || target == user.getScheduledPlanTier()) return response(user);
         if (target.ordinal() > current.ordinal()) {
-            user.setPlanTier(target); user.setScheduledPlanTier(null); startNewPeriod(user);
-            history.save(PlanChangeHistory.builder().userId(user.getId()).fromPlan(current).toPlan(target).source(source).build());
+            activate(user, target, source, LocalDateTime.now());
         } else {
-            long owned = spaces.countByUserId(user.getId());
-            if (owned > target.getMaxOwnedSpaces()) throw new AppException(ErrorCode.PLAN_DOWNGRADE_BLOCKED);
+            if (owned(user) > target.getMaxOwnedSpaces()) throw new AppException(ErrorCode.PLAN_DOWNGRADE_BLOCKED);
             user.setScheduledPlanTier(target);
         }
-        return response(users.save(user));
+        user.setDowngradeBlocked(false);
+        return response(user);
     }
-    @Override @Transactional public void requireCanCreateSpace(User user) {
-        if (user.getRole() == Role.ROLE_ADMIN) return;
-        User current = refresh(user);
-        if (spaces.countByUserId(current.getId()) >= current.getPlanTier().getMaxOwnedSpaces()) throw new AppException(ErrorCode.SPACE_QUOTA_EXCEEDED);
+
+    @Override
+    @Transactional
+    public EntitlementResponse cancelScheduledPlan(User actor) {
+        User user = refresh(actor, true);
+        if (isAdmin(user)) throw new AppException(ErrorCode.UNAUTHORIZED);
+        user.setScheduledPlanTier(null);
+        user.setDowngradeBlocked(false);
+        return response(user);
     }
-    @Override @Transactional public AiAllowance requireCanUseAi(Space space) {
+
+    @Override
+    @Transactional
+    public void requireCanCreateSpace(User user) {
+        if (isAdmin(user)) return;
+        User current = refresh(user, true);
+        if (owned(current) >= current.getPlanTier().getMaxOwnedSpaces()) {
+            throw new AppException(ErrorCode.SPACE_QUOTA_EXCEEDED);
+        }
+    }
+
+    @Override
+    @Transactional
+    public AiAllowance requireCanUseAi(Space space, User actor) {
         User owner = space.getUser();
         if (owner == null) return AiAllowance.NO_OWNER;
-        if (owner.getRole() == Role.ROLE_ADMIN) return AiAllowance.ADMIN_OWNER_EXEMPT;
-        User current = refresh(owner);
-        long used = usage.sumTokensByUserAndCreatedAtGreaterThanEqual(current.getId(), current.getPlanPeriodStartedAt());
-        if (used >= current.getPlanTier().getMonthlyTokenLimit()) throw new AppException(ErrorCode.AI_TOKEN_QUOTA_EXCEEDED);
+        if (isAdmin(owner) || isAdmin(actor)) return AiAllowance.ADMIN_EXEMPT;
+        User current = refresh(owner, false);
+        if (used(current) >= current.getPlanTier().getMonthlyTokenLimit()) {
+            String message = "Space đã hết hạn mức AI. Hạn mức được cấp lại ngày "
+                    + current.getPlanPeriodEndsAt().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ".";
+            if (actor == null || !current.getId().equals(actor.getId())) {
+                message += " Vui lòng liên hệ chủ Space.";
+            } else if (current.getPlanTier() != PlanTier.TEAM) {
+                message += " Bạn có thể nâng gói trong mục Gói sử dụng.";
+            }
+            throw new AppException(ErrorCode.AI_TOKEN_QUOTA_EXCEEDED, message);
+        }
         return AiAllowance.WITHIN_QUOTA;
     }
-    private User refresh(User user) {
-        User managed = users.findById(user.getId()).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+    private boolean isAdmin(User user) {
+        return user != null && user.getRole() == Role.ROLE_ADMIN;
+    }
+
+    private User refresh(User actor, boolean lock) {
+        User user = users.findById(actor.getId()).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         LocalDateTime now = LocalDateTime.now();
-        if (managed.getPlanTier() == null) { managed.setPlanTier(PlanTier.FREE); startNewPeriod(managed); }
-        else if (managed.getPlanPeriodEndsAt() == null || !managed.getPlanPeriodEndsAt().isAfter(now)) {
-            PlanTier before = managed.getPlanTier(); PlanTier next = managed.getScheduledPlanTier() == null ? before : managed.getScheduledPlanTier();
-            managed.setPlanTier(next); managed.setScheduledPlanTier(null); startNewPeriod(managed);
-            if (before != next) history.save(PlanChangeHistory.builder().userId(managed.getId()).fromPlan(before).toPlan(next).source("scheduled").build());
+        if (!lock && (isAdmin(user) || active(user, now))) return user;
+        // Re-read after acquiring the lock so concurrent requests see the winning change.
+        entityManager.refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (isAdmin(user) || active(user, now)) return user;
+        PlanTier current = Objects.requireNonNullElse(user.getPlanTier(), PlanTier.FREE);
+        PlanTier next = user.getScheduledPlanTier();
+        if (next != null && owned(user) > next.getMaxOwnedSpaces()) {
+            user.setDowngradeBlocked(true);
+            next = null;
         }
-        return managed;
+        LocalDateTime start = user.getPlanPeriodEndsAt();
+        if (start == null || start.isAfter(now)) start = now;
+        while (!start.plusMonths(1).isAfter(now)) start = start.plusMonths(1);
+        activate(user, next == null ? current : next, "scheduled", start);
+        return user;
     }
-    private void startNewPeriod(User user) { LocalDateTime now = LocalDateTime.now(); user.setPlanPeriodStartedAt(now); user.setPlanPeriodEndsAt(now.plusMonths(1)); }
+
+    private boolean active(User user, LocalDateTime now) {
+        return user.getPlanTier() != null && user.getPlanPeriodStartedAt() != null
+                && user.getPlanPeriodEndsAt() != null && user.getPlanPeriodEndsAt().isAfter(now);
+    }
+
+    private void activate(User user, PlanTier next, String source, LocalDateTime start) {
+        PlanTier before = user.getPlanTier();
+        user.setPlanTier(next);
+        user.setScheduledPlanTier(null);
+        user.setPlanPeriodStartedAt(start);
+        user.setPlanPeriodEndsAt(start.plusMonths(1));
+        if (before != null && before != next) {
+            history.save(PlanChangeHistory.builder().userId(user.getId())
+                    .fromPlan(before).toPlan(next).source(source).build());
+        }
+    }
+
+    private long owned(User user) {
+        return spaces.countByUserId(user.getId());
+    }
+
+    private long used(User user) {
+        return usage.sumTokensByUserAndCreatedAtGreaterThanEqual(user.getId(), user.getPlanPeriodStartedAt());
+    }
+
     private EntitlementResponse response(User user) {
-        long used = usage.sumTokensByUserAndCreatedAtGreaterThanEqual(user.getId(), user.getPlanPeriodStartedAt());
-        PlanTier p = user.getPlanTier(); return EntitlementResponse.builder().plan(p).planName(p.getDisplayName()).maxOwnedSpaces(p.getMaxOwnedSpaces()).tokenLimit(p.getMonthlyTokenLimit()).tokensUsed(used).tokensRemaining(Math.max(0, p.getMonthlyTokenLimit()-used)).ownedSpaces(spaces.countByUserId(user.getId())).periodStartedAt(user.getPlanPeriodStartedAt()).periodEndsAt(user.getPlanPeriodEndsAt()).scheduledPlan(user.getScheduledPlanTier()).build();
+        var result = EntitlementResponse.builder().ownedSpaces(owned(user));
+        if (isAdmin(user)) return result.unlimited(true).planName("Quản trị viên").build();
+        long tokens = used(user);
+        PlanTier plan = user.getPlanTier();
+        return result.plan(plan).planName(plan.getDisplayName()).maxOwnedSpaces(plan.getMaxOwnedSpaces())
+                .tokenLimit(plan.getMonthlyTokenLimit()).tokensUsed(tokens)
+                .tokensRemaining(Math.max(0, plan.getMonthlyTokenLimit() - tokens))
+                .periodStartedAt(user.getPlanPeriodStartedAt()).periodEndsAt(user.getPlanPeriodEndsAt())
+                .downgradeBlocked(Boolean.TRUE.equals(user.getDowngradeBlocked()))
+                .scheduledPlan(user.getScheduledPlanTier()).build();
     }
-    private PlanResponse plan(PlanTier p) { return PlanResponse.builder().code(p).name(p.getDisplayName()).maxOwnedSpaces(p.getMaxOwnedSpaces()).tokenLimit(p.getMonthlyTokenLimit()).build(); }
 }

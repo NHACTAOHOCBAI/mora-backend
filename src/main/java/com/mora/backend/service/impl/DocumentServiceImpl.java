@@ -44,13 +44,15 @@ public class DocumentServiceImpl implements DocumentService {
 
         Space space = spaceRepository.findById(spaceId)
                 .orElseThrow(() -> new AppException(ErrorCode.SPACE_NOT_FOUND));
-        if (billingService != null) billingService.requireCanUseAi(space);
+
 
         SpaceRole userRole = getUserRole(space, currentUser);
         if (currentUser.getRole() != Role.ROLE_ADMIN && (userRole == null || userRole == SpaceRole.VIEWER)) {
             log.warn("User {} has role {} in space {}, cannot upload documents", currentUser.getEmail(), userRole, spaceId);
             throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
         }
+
+        if (billingService != null) billingService.requireCanUseAi(space, currentUser);
 
         // 1. Create and save document metadata with status UPLOADING
         Document doc = Document.builder()
@@ -105,7 +107,7 @@ public class DocumentServiceImpl implements DocumentService {
                 || doc.getStorageUrl() == null || doc.getStorageUrl().isBlank()) {
             throw new AppException(ErrorCode.DOCUMENT_RETRY_UNAVAILABLE);
         }
-        billingService.requireCanUseAi(doc.getSpace());
+        billingService.requireCanUseAi(doc.getSpace(), currentUser);
 
         doc.setStatus(DocumentStatus.PARSING);
         documentRepository.save(doc);

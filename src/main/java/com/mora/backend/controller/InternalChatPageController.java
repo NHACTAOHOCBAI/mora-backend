@@ -56,7 +56,7 @@ public class InternalChatPageController {
                      (space.getUser() == null || !user.getId().equals(space.getUser().getId())) &&
                      members.findBySpaceIdAndUserId(spaceId, user.getId()).isEmpty()))
                 return ResponseEntity.status(403).build();
-            billing.requireCanUseAi(space);
+            billing.requireCanUseAi(space, user);
             if (request.firstPage() == null ? request.lastPage() != null :
                     request.firstPage() < 1 || (request.lastPage() != null && request.lastPage() < request.firstPage()))
                 return ResponseEntity.badRequest().build();

@@ -34,7 +34,7 @@ public class DocumentAsyncProcessor {
     private final DocumentOutlineService outlineService;
     private final DocumentSummaryService summaryService;
 
-    @Async
+    @Async("aiTaskExecutor")
     public void processDocumentAsync(
             Long documentId, 
             Long spaceId, 
@@ -45,12 +45,12 @@ public class DocumentAsyncProcessor {
         processDocument(documentId, spaceId, content, originalName, contentType, false);
     }
 
-    @Async
+    @Async("aiTaskExecutor")
     public void retryPdfAsync(Long documentId, Long spaceId) {
         processDocument(documentId, spaceId, null, null, "application/pdf", true);
     }
 
-    @Async
+    @Async("aiTaskExecutor")
     public void generateRequestedOutline(Long id, Long spaceId, String storageUrl, LocalDateTime requestedAt) {
         byte[] pdf = null;
         try {
@@ -61,7 +61,7 @@ public class DocumentAsyncProcessor {
         outlineService.generate(id, spaceId, pdf, requestedAt);
     }
 
-    @Async
+    @Async("aiTaskExecutor")
     public void generateRequestedSummary(Long id, Long spaceId, LocalDateTime requestedAt) {
         List<DocumentPage> pages;
         try {
@@ -111,7 +111,7 @@ public class DocumentAsyncProcessor {
             }
 
             if (pages.isEmpty()) {
-                pages.addAll(extractPages(doc, content, originalName, contentType));
+                pages.addAll(extractPages(doc, spaceId, content, originalName, contentType));
             }
 
             // Update status to INDEXING
@@ -150,10 +150,10 @@ public class DocumentAsyncProcessor {
         }
     }
 
-    private List<DocumentPage> extractPages(Document doc, byte[] content, String originalName, String contentType) {
+    private List<DocumentPage> extractPages(Document doc, Long spaceId, byte[] content, String originalName, String contentType) {
         List<DocumentPage> pages = new ArrayList<>();
         if ("application/pdf".equalsIgnoreCase(contentType)) {
-            List<AiServiceClient.PythonPageResponse> parsedPages = aiServiceClient.parsePdf(content, originalName);
+            List<AiServiceClient.PythonPageResponse> parsedPages = aiServiceClient.parsePdf(content, originalName, spaceId, doc.getId());
             for (AiServiceClient.PythonPageResponse pPage : parsedPages) {
                 DocumentPage page = DocumentPage.builder()
                         .document(doc)

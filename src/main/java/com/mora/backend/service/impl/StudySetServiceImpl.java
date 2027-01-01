@@ -33,7 +33,7 @@ public class StudySetServiceImpl implements StudySetService {
     @Override @Transactional
     public StudySetResponse create(Long spaceId, CreateStudySetRequest request) {
         Space space = requireMember(spaceId);
-        if (billing != null) billing.requireCanUseAi(space);
+        if (billing != null) billing.requireCanUseAi(space, users.getCurrentUser());
         if (!Set.of(5, 10, 15).contains(request.getCardCount())) throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         List<Long> ids = request.getDocumentIds().stream().distinct().toList();
         List<Document> selected = documents.findAllById(ids);

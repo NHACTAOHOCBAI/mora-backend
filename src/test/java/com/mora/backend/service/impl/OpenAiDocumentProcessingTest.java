@@ -64,7 +64,7 @@ class OpenAiDocumentProcessingTest {
         var page = new AiServiceClient.PythonPageResponse();
         page.pageNumber = 1;
         page.text = "Introduction";
-        when(ai.parsePdf(pdf, "lesson.pdf")).thenReturn(List.of(page));
+        when(ai.parsePdf(pdf, "lesson.pdf", 1L, 7L)).thenReturn(List.of(page));
         doAnswer(invocation -> {
             assertEquals(DocumentStatus.READY, document.getStatus());
             return null;
@@ -75,7 +75,7 @@ class OpenAiDocumentProcessingTest {
         }).when(summaries).generate(eq(7L), eq(1L), anyList());
         processor().processDocumentAsync(7L, 1L, pdf, "lesson.pdf", "application/pdf");
         var order = inOrder(pages, ai, outlines, summaries);
-        order.verify(ai).parsePdf(pdf, "lesson.pdf");
+        order.verify(ai).parsePdf(pdf, "lesson.pdf", 1L, 7L);
         order.verify(pages).saveAll(argThat(saved ->
                 saved.iterator().next().getPageNumber() == 1
                         && saved.iterator().next().getText().equals("Introduction")));
@@ -90,7 +90,7 @@ class OpenAiDocumentProcessingTest {
         setupUpload();
         document.setSummaryStatus(DocumentSummary.Status.PENDING);
         byte[] pdf = {1, 2};
-        when(ai.parsePdf(pdf, "lesson.pdf")).thenThrow(new IllegalStateException("page 2 unreadable"));
+        when(ai.parsePdf(pdf, "lesson.pdf", 1L, 7L)).thenThrow(new IllegalStateException("page 2 unreadable"));
         processor().processDocumentAsync(7L, 1L, pdf, "lesson.pdf", "application/pdf");
         assertEquals(DocumentStatus.FAILED, document.getStatus());
         verifyNoInteractions(pages, outlines, summaries);
@@ -117,7 +117,7 @@ class OpenAiDocumentProcessingTest {
         parsed.pageNumber = 1;
         parsed.text = "Recovered text";
         when(storage.downloadFile(storedUrl)).thenReturn(pdf);
-        when(ai.parsePdf(pdf, "lesson.pdf")).thenReturn(List.of(parsed));
+        when(ai.parsePdf(pdf, "lesson.pdf", 1L, 7L)).thenReturn(List.of(parsed));
         when(documents.save(document)).thenReturn(document);
 
         processor().retryPdfAsync(7L, 1L);
@@ -142,7 +142,7 @@ class OpenAiDocumentProcessingTest {
 
         assertEquals(DocumentStatus.READY, document.getStatus());
         verify(ai).indexDocument(7L, 1L, "lesson.txt", savedPages);
-        verify(ai, never()).parsePdf(any(), anyString());
+        verify(ai, never()).parsePdf(any(), anyString(), any(), any());
         verify(pages, never()).saveAll(any());
     }
 

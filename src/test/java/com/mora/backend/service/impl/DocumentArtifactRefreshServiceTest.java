@@ -25,7 +25,7 @@ class DocumentArtifactRefreshServiceTest {
     private final DocumentAsyncProcessor processor = mock(DocumentAsyncProcessor.class);
     private final AiServiceClient ai = mock(AiServiceClient.class);
     private final DocumentArtifactRefreshService service = new DocumentArtifactRefreshService(
-            documents, spaces, billing, processor,
+            documents, spaces, billing, mock(com.mora.backend.service.UserService.class), processor,
             new DocumentOutlineService(documents, mock(DocumentPageRepository.class), ai),
             new DocumentSummaryService(documents, ai));
     private final Document document = Document.builder().id(7L).status(DocumentStatus.READY)
@@ -43,7 +43,7 @@ class DocumentArtifactRefreshServiceTest {
         assertEquals(List.of(new DocumentOutline.Item("Introduction", 2, 1)), service.refreshOutline(document).items());
         assertEquals(List.of(new DocumentSummary.KeyPoint("First point", List.of(2))),
                 service.refreshSummary(document).keyPoints());
-        verifyNoInteractions(documents, spaces, billing, processor, ai);
+        verifyNoInteractions(documents, spaces, billing, mock(com.mora.backend.service.UserService.class), processor, ai);
     }
 
     @Test

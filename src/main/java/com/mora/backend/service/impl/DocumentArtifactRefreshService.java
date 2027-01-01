@@ -23,6 +23,7 @@ public class DocumentArtifactRefreshService {
     private final DocumentRepository documents;
     private final SpaceRepository spaces;
     private final BillingService billing;
+    private final com.mora.backend.service.UserService users;
     private final DocumentAsyncProcessor processor;
     private final DocumentOutlineService outlines;
     private final DocumentSummaryService summaries;
@@ -81,7 +82,7 @@ public class DocumentArtifactRefreshService {
     private Long checkQuota(Long documentId) {
         var space = spaces.findWithOwnerByDocumentId(documentId)
                 .orElseThrow(() -> new AppException(ErrorCode.DOCUMENT_NOT_FOUND));
-        billing.requireCanUseAi(space);
+        billing.requireCanUseAi(space, users.getCurrentUser());
         return space.getId();
     }
 
