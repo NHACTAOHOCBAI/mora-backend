@@ -120,6 +120,12 @@ class AccountSettingsTest {
         assertTrue(call(200, auth, "GET", "admin/users/" + admin.getId() + "/ai-usage", "").contains("\"applicable\":false"));
     }
 
+    @Test void guestsCanComparePlansButCannotAccessAccountBilling() throws Exception {
+        assertTrue(call(200, null, "GET", "billing/plans", "").contains("\"tokenLimit\""));
+        call(401, null, "GET", "billing/entitlement", "");
+        call(401, null, "POST", "billing/plan-change", "{\"plan\":\"PRO\"}");
+    }
+
     @Test void adminCanSeeMemberPlan() throws Exception {
         user.setPlanTier(PlanTier.PRO);
         users.save(user);
