@@ -85,7 +85,15 @@ public class StudySetServiceImpl implements StudySetService {
     }
     @Override @Transactional public void delete(Long id) { StudySet set = requireSet(id); requireMember(set.getSpace().getId()); studySets.delete(set); }
 
-    private Space requireMember(Long id) { Space space = spaces.findById(id).orElseThrow(() -> new AppException(ErrorCode.SPACE_NOT_FOUND)); User user = users.getCurrentUser(); if (user.getRole() != Role.ROLE_ADMIN && !members.existsBySpaceIdAndUserId(id, user.getId())) throw new AppException(ErrorCode.UNAUTHORIZED); return space; }
+    private Space requireMember(Long id) {
+        Space space = spaces.findById(id).orElseThrow(() -> new AppException(ErrorCode.SPACE_NOT_FOUND));
+        User user = users.getCurrentUser();
+        boolean isOwner = space.getUser() != null && user.getId().equals(space.getUser().getId());
+        if (user.getRole() != Role.ROLE_ADMIN && !isOwner && !members.existsBySpaceIdAndUserId(id, user.getId())) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return space;
+    }
     private StudySet requireSet(Long id) { return studySets.findById(id).orElseThrow(() -> new AppException(ErrorCode.DOCUMENT_NOT_FOUND)); }
     private void validateCitation(AiServiceClient.PythonStudyGenerateResponse.StudyCitation c, List<Long> validIds) { if (c == null || c.documentId == null || !validIds.contains(c.documentId) || c.pageNumber == null || c.pageNumber < 1) throw new AppException(ErrorCode.AI_ENGINE_ERROR); }
     private String clean(String s, String fallback) { return s == null || s.isBlank() ? fallback : s.trim(); }

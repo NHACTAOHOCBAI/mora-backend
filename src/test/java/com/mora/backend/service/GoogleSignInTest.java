@@ -63,7 +63,7 @@ class GoogleSignInTest {
     void findsReturningUserBySubjectEvenWhenEmailHasChanged() {
         when(decoder.decode("credential")).thenReturn(claims("mora-client", Instant.now().plusSeconds(60)));
         when(users.findByGoogleSubject("google-user")).thenReturn(Optional.of(User.builder()
-                .id(42L).googleSubject("google-user").email("old@gmail.com")
+                .id(42L).emailVerifiedAt(java.time.LocalDateTime.now()).googleSubject("google-user").email("old@gmail.com")
                 .role(Role.ROLE_USER).password("unused-password-hash").build()));
         when(sessions.issue(any(), eq(false))).thenReturn("mora-session");
 

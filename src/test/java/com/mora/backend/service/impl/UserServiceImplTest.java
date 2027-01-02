@@ -114,6 +114,7 @@ class UserServiceImplTest {
 
     @Test
     void login_Success() {
+        user.setEmailVerifiedAt(java.time.LocalDateTime.now());
         Authentication authentication = mock(Authentication.class);
         UserDetails userDetails = mock(UserDetails.class);
 

@@ -50,6 +50,12 @@ public class GoogleSignIn {
 
     public AuthResponse login(String credential) {
         Jwt identity = verify(credential);
+        AuthResponse result = authenticate(identity);
+        if (result == null) throw new AppException(ErrorCode.EMAIL_NOT_VERIFIED);
+        return result;
+    }
+
+    private AuthResponse authenticate(Jwt identity) {
         try {
             return transactions.execute(status -> {
                 User user = users.findByGoogleSubject(identity.getSubject())
@@ -123,6 +129,8 @@ public class GoogleSignIn {
 
     private AuthResponse issueSession(User user) {
         if (!user.isActive()) throw new AppException(ErrorCode.ACCOUNT_LOCKED);
+        // Commit a new account before reporting the verification requirement.
+        if (user.getEmailVerifiedAt() == null) return null;
         return AuthResponse.builder()
                 .token(sessions.issue(new AccountPrincipal(user), false))
                 .email(user.getEmail())

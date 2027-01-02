@@ -118,6 +118,7 @@ public class UserServiceImpl implements UserService {
                 throw new AppException(ErrorCode.UNAUTHENTICATED);
             }
 
+            if (user.getEmailVerifiedAt() == null) throw new AppException(ErrorCode.EMAIL_NOT_VERIFIED);
             String token = sessions.issue(userDetails, false);
 
             return AuthResponse.builder()
@@ -134,6 +135,8 @@ public class UserServiceImpl implements UserService {
                 throw new AppException(ErrorCode.ACCOUNT_LOCKED);
             }
             throw new AppException(ErrorCode.UNAUTHENTICATED);
+        } catch (AppException error) {
+            throw error;
         } catch (Exception e) {
             log.warn("Login failed for user: {}. Reason: {}", request.getEmail(), e.getMessage());
             throw new AppException(ErrorCode.UNAUTHENTICATED);

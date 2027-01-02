@@ -13,6 +13,7 @@ public enum ErrorCode {
     GOOGLE_EMAIL_IN_USE(1084, "Email này đã được dùng trên Mora. Hãy đăng nhập bằng phương thức đã dùng khi đăng ký.", HttpStatus.CONFLICT),
     GOOGLE_CREDENTIAL_INVALID(1085, "Không thể xác thực tài khoản Google. Vui lòng thử lại.", HttpStatus.UNAUTHORIZED),
     GOOGLE_SIGN_IN_UNAVAILABLE(1086, "Đăng nhập Google tạm thời chưa sẵn sàng.", HttpStatus.SERVICE_UNAVAILABLE),
+    EMAIL_NOT_VERIFIED(1087, "Vui lòng xác nhận email trước khi đăng nhập.", HttpStatus.FORBIDDEN),
     EMAIL_LINK_INVALID(1081, "Liên kết xác thực không hợp lệ, đã hết hạn hoặc đã được dùng.", HttpStatus.BAD_REQUEST),
     AVATAR_INVALID(1082, "Chọn ảnh JPG, PNG hoặc WebP hợp lệ, tối đa 16 triệu điểm ảnh.", HttpStatus.BAD_REQUEST),
     RESET_LINK_INVALID(1040, "Liên kết khôi phục không hợp lệ, đã hết hạn hoặc đã được sử dụng. Vui lòng yêu cầu liên kết mới.", HttpStatus.BAD_REQUEST),

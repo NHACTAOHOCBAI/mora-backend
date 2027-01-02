@@ -4,6 +4,8 @@ import com.mora.backend.security.WebSocketAuthInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.converter.MessageConverter;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
@@ -11,6 +13,9 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 import java.util.Arrays;
+import java.util.List;
+
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -18,6 +23,7 @@ import java.util.Arrays;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final WebSocketAuthInterceptor webSocketAuthInterceptor;
+    private final JsonMapper jsonMapper;
 
     @Value("${cors.allowed-origins}")
     private String allowedOrigins;
@@ -45,6 +51,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void configureClientInboundChannel(ChannelRegistration registration) {
         // Đăng ký Interceptor xác thực Token JWT và kiểm tra quyền Space
         registration.interceptors(webSocketAuthInterceptor);
+    }
+
+    @Override
+    public boolean configureMessageConverters(List<MessageConverter> messageConverters) {
+        messageConverters.add(new JacksonJsonMessageConverter(jsonMapper));
+        return false;
     }
 
     private final com.mora.backend.security.SessionSockets sockets;

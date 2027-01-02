@@ -14,6 +14,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mail.*;
+import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.mockito.ArgumentCaptor;
 import java.awt.image.BufferedImage;
@@ -52,6 +53,51 @@ class AccountSettingsTest {
     private User user;
     private String token;
 
+    private void mockMail() {
+        when(mail.createMimeMessage()).thenAnswer(call -> new MimeMessage(
+                jakarta.mail.Session.getInstance(new java.util.Properties())));
+    }
+
+    private String verificationToken(MimeMessage message) throws Exception {
+        var part = (jakarta.mail.Multipart) message.getContent();
+        while (part.getBodyPart(0).getContent() instanceof jakarta.mail.Multipart nested) part = nested;
+        return part.getBodyPart(0).getContent().toString().split("#token=")[1].substring(0, 43);
+    }
+
+    @Test void registrationRequiresVerification() throws Exception {
+        mockMail();
+        String email = java.util.UUID.randomUUID() + "@example.org";
+        String credentials = """
+            {"email":"%s","password":"example123"}
+            """.formatted(email);
+        call(201, null, "POST", "auth/register", """
+            {"email":"%s","password":"example123","fullName":"Mai Nguyen","acceptsTerms":true,"acceptsPrivacy":true}
+            """.formatted(email));
+        var message = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mail, timeout(5000)).send(message.capture());
+        assertTrue(call(403, null, "POST", "auth/login", credentials).contains("1087"));
+        call(200, null, "POST", "auth/verify-email", """
+            {"token":"%s"}
+            """.formatted(verificationToken(message.getValue())));
+        assertTrue(call(200, null, "POST", "auth/login", credentials).contains("token"));
+    }
+
+    @Test void publicResendAcceptsUnknownAndUnverifiedEmails() throws Exception {
+        mockMail();
+        call(202, null, "POST", "auth/resend-verification", """
+            {"email":"missing@example.org"}
+            """);
+        call(202, null, "POST", "auth/resend-verification", """
+            {"email":"%s"}
+            """.formatted(user.getEmail()));
+        var message = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mail, timeout(5000)).send(message.capture());
+        assertEquals(user.getEmail(), message.getValue().getAllRecipients()[0].toString());
+        call(200, null, "POST", "auth/verify-email", """
+            {"token":"%s"}
+            """.formatted(verificationToken(message.getValue())));
+    }
+
     @BeforeEach void setup() {
         user = users.save(User.builder().fullName("Mai").email(java.util.UUID.randomUUID()+"@example.org")
             .password(encoder.encode("before")).role(Role.ROLE_USER).build());
@@ -72,6 +118,8 @@ class AccountSettingsTest {
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test void lockingRevokesSessionsAndUnlockingAllowsFreshLogin() throws Exception {
+        user.setEmailVerifiedAt(java.time.LocalDateTime.now());
+        users.save(user);
         User admin = users.save(User.builder().fullName("Admin").email(java.util.UUID.randomUUID()+"@example.org")
             .password("unused").role(Role.ROLE_ADMIN).active(true).build());
         String auth = sessions.issue(new AccountPrincipal(admin), false);
@@ -222,6 +270,8 @@ class AccountSettingsTest {
     }
 
     @Test void passwordChangeInvalidatesEverySession() throws Exception {
+        user.setEmailVerifiedAt(java.time.LocalDateTime.now());
+        users.save(user);
         String second = sessions.issue(new AccountPrincipal(user),false);
         String path = "users/profile/password";
         call(400,token,"PUT",path,"{\"oldPassword\":\"wrong\",\"newPassword\":\"after123\"}");
@@ -251,11 +301,12 @@ class AccountSettingsTest {
     }
 
     @Test void verificationRequiresConfirmationAndCanOnlySucceedOnce() throws Exception {
+        mockMail();
         String path = "users/email-verification/send";
         call(200,token,"POST",path,"");
-        var message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        var message = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mail).send(message.capture());
-        String raw = message.getValue().getText().split("#token=")[1].strip().substring(0,43);
+        String raw = verificationToken(message.getValue());
         call(429,token,"POST",path,"");
         call(400,null,"POST","auth/verify-email","{\"token\":\"bad\"}");
         assertNull(users.findById(user.getId()).orElseThrow().getEmailVerifiedAt());
@@ -269,8 +320,9 @@ class AccountSettingsTest {
         var disabled = new PasswordRecoveryMail(mail);
         assertThrows(AppException.class, () -> disabled.verifyEmail(user.getEmail(),"test"));
         verifyNoInteractions(mail);
+        mockMail();
         String path = "users/email-verification/send";
-        var message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        var message = ArgumentCaptor.forClass(MimeMessage.class);
         for (int i=0; i<5; i++) {
             call(200,token,"POST",path,"");
             tx.executeWithoutResult(s -> em.createQuery("update EmailVerificationToken t set t.createdAt=:past where t.user.id=:uid")
@@ -278,12 +330,13 @@ class AccountSettingsTest {
         }
         verify(mail,times(5)).send(message.capture());
         call(429,token,"POST",path,"");
-        String raw = message.getAllValues().getFirst().getText().split("#token=")[1].strip().substring(0,43);
+        String raw = verificationToken(message.getAllValues().getFirst());
         call(400,null,"POST","auth/verify-email","{\"token\":\""+raw+"\"}");
     }
 
     @Test void smtpFailureAndExpiredLink() throws Exception {
-        doThrow(new MailSendException("offline")).when(mail).send(any(SimpleMailMessage.class));
+        mockMail();
+        doThrow(new MailSendException("offline")).when(mail).send(any(MimeMessage.class));
         call(503,token,"POST","users/email-verification/send","");
         tx.executeWithoutResult(s -> {
             var link = new EmailVerificationToken();
