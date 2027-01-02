@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface DocumentPageRepository extends JpaRepository<DocumentPage, Long> {
     List<DocumentPage> findByDocumentIdOrderByPageNumberAsc(Long documentId);
+    boolean existsByDocumentIdAndPageNumber(Long documentId, Integer pageNumber);
     void deleteByDocumentId(Long documentId);
 }

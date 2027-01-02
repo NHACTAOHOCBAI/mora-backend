@@ -20,21 +20,14 @@ public class SpaceNoteController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<Note> create(@PathVariable Long spaceId) {
-        return ApiResponse.<Note>builder().result(service.create(spaceId)).build();
+    public ApiResponse<Note> open(@PathVariable Long spaceId, @Valid @RequestBody SourceRequest source) {
+        return ApiResponse.<Note>builder().result(service.open(spaceId, source)).build();
     }
 
     @GetMapping("/{noteId}")
     public ApiResponse<Snapshot> read(@PathVariable Long spaceId, @PathVariable Long noteId,
                                       @RequestParam(defaultValue = "0") long after) {
         return ApiResponse.<Snapshot>builder().result(service.read(spaceId, noteId, after)).build();
-    }
-
-    @PatchMapping("/{noteId}")
-    public ApiResponse<Note> rename(@PathVariable Long spaceId, @PathVariable Long noteId,
-                                     @Valid @RequestBody TitleRequest body) {
-        return ApiResponse.<Note>builder().result(service.rename(spaceId, noteId, body)).build();
     }
 
     @DeleteMapping("/{noteId}")

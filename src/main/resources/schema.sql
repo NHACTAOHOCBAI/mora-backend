@@ -250,6 +250,11 @@ CREATE TABLE IF NOT EXISTS space_notes (
     updated_at TIMESTAMPTZ NOT NULL
 );
 
+ALTER TABLE space_notes ADD COLUMN IF NOT EXISTS message_id BIGINT;
+ALTER TABLE space_notes ADD COLUMN IF NOT EXISTS document_id BIGINT;
+ALTER TABLE space_notes ADD COLUMN IF NOT EXISTS page_number INTEGER;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_note_message ON space_notes(space_id, message_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_note_page ON space_notes(space_id, document_id, page_number);
 CREATE INDEX IF NOT EXISTS idx_space_notes_updated ON space_notes(space_id, updated_at);
 
 CREATE TABLE IF NOT EXISTS space_note_updates (

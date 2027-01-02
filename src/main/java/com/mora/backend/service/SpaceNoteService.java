@@ -11,47 +11,73 @@ import com.mora.backend.model.entity.User;
 import com.mora.backend.repository.SpaceNoteRepository;
 import com.mora.backend.repository.SpaceNoteUpdateRepository;
 import com.mora.backend.repository.SpaceRepository;
+import com.mora.backend.repository.ChatMessageRepository;
+import com.mora.backend.repository.DocumentRepository;
+import com.mora.backend.repository.DocumentPageRepository;
+import com.mora.backend.model.entity.ChatMessage;
+import com.mora.backend.model.entity.Document;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.MessagingException;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class SpaceNoteService {
     private final SpaceRepository spaces;
     private final SpaceNoteRepository notes;
     private final SpaceNoteUpdateRepository updates;
+    private final ChatMessageRepository messages;
+    private final DocumentRepository documents;
+    private final DocumentPageRepository pages;
     private final SpaceService spaceService;
     private final UserService users;
-    private final SimpMessagingTemplate messaging;
 
     @Transactional(readOnly = true)
     public Workspace list(Long spaceId) {
         var access = access(spaceId);
-        var items = notes.findBySpaceIdOrderByUpdatedAtDescIdDesc(spaceId).stream()
-                .map(note -> describe(note, access)).toList();
+        var rows = notes.findBySpaceIdOrderByUpdatedAtDescIdDesc(spaceId);
+        var sources = sources(rows);
+        var items = rows.stream().map(note -> describe(note, access, sources)).toList();
         return new Workspace(access.space().getName(), access.canWrite(), items);
     }
 
     @Transactional
-    public Note create(Long spaceId) {
+    public Note open(Long spaceId, SourceRequest source) {
         var access = access(spaceId);
-        access.requireWrite();
-        var note = notes.save(SpaceNote.builder()
+        spaces.findForUpdate(spaceId).orElseThrow(() -> new AppException(ErrorCode.SPACE_NOT_FOUND));
+        Long messageId = source.messageId(), documentId = source.documentId();
+        Integer page = source.pageNumber();
+        java.util.Optional<SpaceNote> existing;
+        if (messageId != null && documentId == null && page == null) {
+            messages.findById(messageId).filter(m -> m.getSpace() != null && spaceId.equals(m.getSpace().getId())
+                    && ("assistant".equals(m.getSender()) || "user".equals(m.getSender()))).orElseThrow(SpaceNoteService::invalidSource);
+            existing = notes.findBySpaceIdAndMessageId(spaceId, messageId);
+        } else if (messageId == null && documentId != null && page != null && page > 0) {
+            documents.findById(documentId).filter(d -> spaceId.equals(d.getSpace().getId())
+                    && "application/pdf".equalsIgnoreCase(d.getContentType())).orElseThrow(SpaceNoteService::invalidSource);
+            if (!pages.existsByDocumentIdAndPageNumber(documentId, page)) throw invalidSource();
+            existing = notes.findBySpaceIdAndDocumentIdAndPageNumber(spaceId, documentId, page);
+        } else {
+            throw invalidSource();
+        }
+        var note = existing.orElseGet(() -> {
+            access.requireWrite();
+            var created = notes.save(SpaceNote.builder()
                 .space(access.space()).createdBy(access.user()).title("Ghi chú chưa có tiêu đề")
+                .messageId(messageId).documentId(documentId).pageNumber(page)
                 .updatedAt(Instant.now()).build());
-        announce(spaceId, note, "metadata", null);
+            return created;
+        });
+        if (source.initialUpdate() != null) append(spaceId, note.getId(), source.initialUpdate());
         return describe(note, access);
     }
 
@@ -70,23 +96,11 @@ public class SpaceNoteService {
     }
 
     @Transactional
-    public Note rename(Long spaceId, Long noteId, TitleRequest request) {
-        var access = access(spaceId);
-        access.requireWrite();
-        var note = lockedNote(spaceId, noteId);
-        note.setTitle(request.title().strip());
-        note.setUpdatedAt(Instant.now());
-        announce(spaceId, note, "metadata", null);
-        return describe(note, access);
-    }
-
-    @Transactional
     public void delete(Long spaceId, Long noteId) {
         var access = access(spaceId);
         var note = lockedNote(spaceId, noteId);
         if (!canDelete(note, access)) throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
         notes.delete(note);
-        announce(spaceId, note, "deleted", null);
     }
 
     @Transactional
@@ -109,12 +123,18 @@ public class SpaceNoteService {
             }
             return new Acknowledgment(previous.getRevision());
         }
+        if (request.revision() != note.getRevision()) {
+            throw new AppException(ErrorCode.SPACE_NOTE_UPDATE_CONFLICT);
+        }
+        if (request.title() != null) {
+            if (request.title().isBlank()) throw invalidSource();
+            note.setTitle(request.title().strip());
+        }
         long revision = note.getRevision() + 1;
         note.setRevision(revision);
         note.setUpdatedAt(Instant.now());
         updates.save(SpaceNoteUpdate.builder()
                 .note(note).revision(revision).updateId(request.updateId()).payload(payload).build());
-        announce(spaceId, note, "content", request.updateId());
         return new Acknowledgment(revision);
     }
 
@@ -132,26 +152,44 @@ public class SpaceNoteService {
     }
 
     private Note describe(SpaceNote note, Access access) {
-        return new Note(note.getId(), note.getTitle(), note.getUpdatedAt(), canDelete(note, access));
+        return describe(note, access, sources(List.of(note)));
+    }
+
+    private static AppException invalidSource() {
+        return new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    private record Sources(Map<Long, ChatMessage> messages, Map<Long, Document> documents) {}
+
+    private Sources sources(List<SpaceNote> rows) {
+        var messageIds = rows.stream().map(SpaceNote::getMessageId).filter(Objects::nonNull).distinct().toList();
+        var documentIds = rows.stream().map(SpaceNote::getDocumentId).filter(Objects::nonNull).distinct().toList();
+        return new Sources(messages.findAllById(messageIds).stream().collect(Collectors.toMap(ChatMessage::getId, Function.identity())),
+                documents.findAllById(documentIds).stream().collect(Collectors.toMap(Document::getId, Function.identity())));
+    }
+
+    private Note describe(SpaceNote note, Access access, Sources sources) {
+        Source source = null;
+        if (note.getMessageId() != null) {
+            var message = sources.messages().get(note.getMessageId());
+            String excerpt = message == null ? null : message.getText().strip();
+            if (excerpt != null && excerpt.length() > 100) excerpt = excerpt.substring(0, 100) + "…";
+            if (message != null) {
+                String author = "assistant".equals(message.getSender()) ? "Mora"
+                        : message.getUser() == null ? "Thành viên" : message.getUser().getFullName();
+                excerpt = author + " · " + excerpt;
+            }
+            source = new Source(note.getMessageId(), null, null, excerpt, message != null);
+        } else if (note.getDocumentId() != null) {
+            var doc = sources.documents().get(note.getDocumentId());
+            source = new Source(null, note.getDocumentId(), note.getPageNumber(), doc == null ? null : doc.getName(), doc != null);
+        }
+        return new Note(note.getId(), note.getTitle(), note.getUpdatedAt(), canDelete(note, access), source);
     }
 
     private boolean canDelete(SpaceNote note, Access access) {
         return access.role() == SpaceRole.OWNER || (access.canWrite() && note.getCreatedBy() != null
                 && access.user().getId().equals(note.getCreatedBy().getId()));
-    }
-
-    private void announce(Long spaceId, SpaceNote note, String kind, UUID updateId) {
-        var event = new Changed(note.getId(), note.getRevision(), kind, updateId);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    messaging.convertAndSend("/topic/spaces/" + spaceId + "/notes", event);
-                } catch (MessagingException error) {
-                    log.warn("Note change committed without realtime delivery in space {}", spaceId, error);
-                }
-            }
-        });
     }
 
     private record Access(Space space, User user, SpaceRole role) {

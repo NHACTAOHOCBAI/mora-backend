@@ -13,6 +13,9 @@ public interface SpaceNoteRepository extends JpaRepository<SpaceNote, Long> {
     List<SpaceNote> findBySpaceIdOrderByUpdatedAtDescIdDesc(Long spaceId);
     Optional<SpaceNote> findByIdAndSpaceId(Long id, Long spaceId);
 
+    Optional<SpaceNote> findBySpaceIdAndMessageId(Long spaceId, Long messageId);
+    Optional<SpaceNote> findBySpaceIdAndDocumentIdAndPageNumber(Long spaceId, Long documentId, Integer pageNumber);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select n from SpaceNote n where n.id = :id and n.space.id = :spaceId")
     Optional<SpaceNote> findForUpdate(Long id, Long spaceId);

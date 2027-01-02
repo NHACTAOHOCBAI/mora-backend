@@ -9,7 +9,11 @@ import java.time.Instant;
 
 @org.hibernate.annotations.SQLRestriction("space_id in (select visible.id from spaces visible where visible.trashed_at is null)")
 @Entity
-@Table(name = "space_notes", indexes = @Index(columnList = "space_id, updated_at"))
+@Table(name = "space_notes", indexes = {
+        @Index(columnList = "space_id, updated_at"),
+        @Index(name = "uq_note_message", columnList = "space_id, message_id", unique = true),
+        @Index(name = "uq_note_page", columnList = "space_id, document_id, page_number", unique = true)
+})
 @Getter @Setter @Builder @NoArgsConstructor @AllArgsConstructor
 public class SpaceNote {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,6 +34,13 @@ public class SpaceNote {
 
     @Column(nullable = false)
     private long revision;
+
+    @Column(name = "message_id")
+    private Long messageId;
+    @Column(name = "document_id")
+    private Long documentId;
+    @Column(name = "page_number")
+    private Integer pageNumber;
 
     @Column(nullable = false)
     private Instant updatedAt;
