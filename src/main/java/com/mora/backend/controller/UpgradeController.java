@@ -22,7 +22,7 @@ public class UpgradeController {
     }
     @GetMapping(OWN)
     public ApiResponse<UpgradeService.Results> mine(@RequestParam(defaultValue="0") int page) {
-        return ok(service.list(false, null, null, "", page));
+        return ok(service.list(false, null, null, "", page, 10));
     }
     @DeleteMapping(OWN+"/{id}")
     public ApiResponse<UpgradeView> cancel(@PathVariable Long id) { return ok(service.cancel(id)); }
@@ -30,8 +30,8 @@ public class UpgradeController {
     @GetMapping(ADMIN)
     public ApiResponse<UpgradeService.Results> list(@RequestParam(required=false) PlanUpgrade.Status status,
             @RequestParam(required=false) PlanTier plan, @RequestParam(defaultValue="") String q,
-            @RequestParam(defaultValue="0") int page) {
-        return ok(service.list(true, status, plan, q, page));
+            @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="10") int limit) {
+        return ok(service.list(true, status, plan, q, page, limit));
     }
     @GetMapping(ADMIN+"/stats")
     public ApiResponse<Map<PlanUpgrade.Status, Long>> stats() { return ok(service.stats()); }

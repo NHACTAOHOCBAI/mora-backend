@@ -86,11 +86,11 @@ public class UpgradeService {
     public record Results(List<UpgradeView> items, long total) {}
 
     @Transactional(readOnly=true)
-    public Results list(boolean all, Status status, PlanTier plan, String q, int page) {
-        if (page < 0 || page > 1000000) throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
+    public Results list(boolean all, Status status, PlanTier plan, String q, int page, int limit) {
+        if (page < 0 || page > 1000000 || limit < 1 || limit > 50) throw new AppException(ErrorCode.INVALID_REQUEST_PARAMETER);
         if (all) admin();
         var sort = Sort.by(status == Status.PENDING ? Sort.Direction.ASC : Sort.Direction.DESC, "createdAt", "id");
-        var paging = PageRequest.of(page, 10, sort);
+        var paging = PageRequest.of(page, limit, sort);
         var rows = all ? requests.search(status, plan, q.strip(), paging)
                 : requests.findByUserId(users.getCurrentUser().getId(), paging);
         return new Results(rows.map(UpgradeView::of).getContent(), rows.getTotalElements());
