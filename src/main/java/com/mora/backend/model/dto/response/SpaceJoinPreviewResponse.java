@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SpaceJoinPreviewResponse {
+    private Integer maxDocumentsPerSpace;
+    public int getMaxDocumentSizeBytes() { return com.mora.backend.model.entity.PlanTier.MAX_DOCUMENT_BYTES; }
+
     private Long spaceId;
     private String spaceName;
     private String spaceDescription;

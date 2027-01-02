@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Propagation;
 
 @Repository
 public interface DocumentRepository extends JpaRepository<Document, Long> {
+    long countBySpaceId(Long spaceId);
     List<Document> findBySpaceId(Long spaceId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

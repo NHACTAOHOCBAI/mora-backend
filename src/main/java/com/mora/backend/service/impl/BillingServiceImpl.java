@@ -22,7 +22,7 @@ public class BillingServiceImpl implements BillingService {
     @Override
     public List<PlanResponse> getPlans() {
         return Arrays.stream(PlanTier.values()).map(p -> PlanResponse.builder()
-                .code(p).name(p.getDisplayName()).maxOwnedSpaces(p.getMaxOwnedSpaces())
+                .maxDocumentsPerSpace(p.getMaxDocumentsPerSpace()).code(p).name(p.getDisplayName()).maxOwnedSpaces(p.getMaxOwnedSpaces())
                 .tokenLimit(p.getMonthlyTokenLimit()).build()).toList();
     }
 
@@ -144,7 +144,7 @@ public class BillingServiceImpl implements BillingService {
         if (isAdmin(user)) return result.unlimited(true).planName("Quản trị viên").build();
         long tokens = used(user);
         PlanTier plan = user.getPlanTier();
-        return result.plan(plan).planName(plan.getDisplayName()).maxOwnedSpaces(plan.getMaxOwnedSpaces())
+        return result.maxDocumentsPerSpace(plan.getMaxDocumentsPerSpace()).plan(plan).planName(plan.getDisplayName()).maxOwnedSpaces(plan.getMaxOwnedSpaces())
                 .tokenLimit(plan.getMonthlyTokenLimit()).tokensUsed(tokens)
                 .tokensRemaining(Math.max(0, plan.getMonthlyTokenLimit() - tokens))
                 .periodStartedAt(user.getPlanPeriodStartedAt()).periodEndsAt(user.getPlanPeriodEndsAt())

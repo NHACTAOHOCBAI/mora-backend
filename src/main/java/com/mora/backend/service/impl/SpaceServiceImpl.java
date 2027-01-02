@@ -173,6 +173,7 @@ public class SpaceServiceImpl implements SpaceService {
                 : "System";
 
         return SpaceDetailResponse.builder()
+                .maxDocumentsPerSpace(com.mora.backend.service.DocumentLimits.forSpace(space, spaceRepository))
                 .id(space.getId())
                 .name(space.getName())
                 .description(space.getDescription())
@@ -523,6 +524,7 @@ public class SpaceServiceImpl implements SpaceService {
                 : "Thành viên nhóm";
 
         return SpaceJoinPreviewResponse.builder()
+                .maxDocumentsPerSpace(com.mora.backend.service.DocumentLimits.forSpace(space, spaceRepository))
                 .spaceId(space.getId())
                 .spaceName(space.getName())
                 .spaceDescription(space.getDescription())
@@ -590,6 +592,7 @@ public class SpaceServiceImpl implements SpaceService {
                 : "System";
 
         return SpaceResponse.builder()
+                .maxDocumentsPerSpace(com.mora.backend.service.DocumentLimits.forSpace(space, spaceRepository))
                 .id(space.getId())
                 .name(space.getName())
                 .description(space.getDescription())

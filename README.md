@@ -292,3 +292,11 @@ psql --dbname="<database>" -v trace_schema=public -f scripts/drop_legacy_ai_trac
 If only one table exists, include only that table in the backup command. Verify
 both tables are absent after restarting Spring. Restore the backup with
 `pg_restore` before starting a previous version if rolling back.
+
+## Hạn mức PDF trong Space
+
+Mỗi PDF tối đa 15 MB (15.728.640 byte). Hạn mức dùng chung theo gói của chủ Space, gồm Free 10, Pro 15 và Team 20 PDF. Space do quản trị viên sở hữu được miễn giới hạn số tệp. Không đặt hạn mức số trang.
+
+Mọi trạng thái đều chiếm chỗ, kể cả tệp lỗi. Thử lại không chiếm thêm chỗ. Khi hạ gói, hệ thống giữ tài liệu cũ và chỉ cho tải thêm khi số tệp thấp hơn hạn mức.
+
+API gói và Space trả về `maxDocumentsPerSpace` và `maxDocumentSizeBytes`. Lỗi 1054 (HTTP 409) trả số tài liệu và hạn mức trong `result`. Tệp quá lớn trả HTTP 413. Giới hạn multipart toàn yêu cầu là 16 MB để chứa phần bao. Khi triển khai, proxy phải chấp nhận ít nhất 16 MB cho yêu cầu upload. Không cần migration.

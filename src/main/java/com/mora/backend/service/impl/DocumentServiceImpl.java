@@ -42,9 +42,15 @@ public class DocumentServiceImpl implements DocumentService {
 
         User currentUser = userService.getCurrentUser();
 
-        Space space = spaceRepository.findById(spaceId)
+        if (content.length > PlanTier.MAX_DOCUMENT_BYTES) throw new AppException(ErrorCode.DOCUMENT_TOO_LARGE);
+        if (content.length == 0) throw new AppException(ErrorCode.MISSING_REQUEST_DATA);
+        if (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")
+                || !"application/pdf".equalsIgnoreCase(contentType)
+                || !new String(content, 0, Math.min(5, content.length), java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-")) {
+            throw new AppException(ErrorCode.INVALID_FILE_FORMAT);
+        }
+        Space space = spaceRepository.findForUpdate(spaceId)
                 .orElseThrow(() -> new AppException(ErrorCode.SPACE_NOT_FOUND));
-
 
         SpaceRole userRole = getUserRole(space, currentUser);
         if (currentUser.getRole() != Role.ROLE_ADMIN && (userRole == null || userRole == SpaceRole.VIEWER)) {
@@ -52,7 +58,16 @@ public class DocumentServiceImpl implements DocumentService {
             throw new AppException(ErrorCode.SPACE_ACCESS_DENIED);
         }
 
-        if (billingService != null) billingService.requireCanUseAi(space, currentUser);
+        Integer limit = com.mora.backend.service.DocumentLimits.forSpace(space, spaceRepository);
+        if (limit != null) {
+            long count = documentRepository.countBySpaceId(spaceId);
+            if (count >= limit) {
+                throw new AppException(ErrorCode.SPACE_DOCUMENT_LIMIT_REACHED,
+                        "Không gian đã đạt giới hạn tài liệu (%d/%d PDF).".formatted(count, limit),
+                        java.util.Map.of("documentCount", count, "maxDocumentsPerSpace", limit));
+            }
+        }
+        billingService.requireCanUseAi(space, currentUser);
 
         // 1. Create and save document metadata with status UPLOADING
         Document doc = Document.builder()

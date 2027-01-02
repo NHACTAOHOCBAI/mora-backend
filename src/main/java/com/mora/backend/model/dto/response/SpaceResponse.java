@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SpaceResponse {
+    private Integer maxDocumentsPerSpace;
+    public int getMaxDocumentSizeBytes() { return com.mora.backend.model.entity.PlanTier.MAX_DOCUMENT_BYTES; }
+
     private Long id;
     private String name;
     private String description;

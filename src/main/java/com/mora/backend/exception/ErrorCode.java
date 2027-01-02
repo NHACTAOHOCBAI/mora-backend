@@ -53,6 +53,7 @@ public enum ErrorCode {
     ACCOUNT_LOCKED(1061, "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ để được giải quyết.", HttpStatus.FORBIDDEN),
     SELF_LOCK(1062, "Bạn không thể tự khóa tài khoản của mình.", HttpStatus.BAD_REQUEST),
     INVALID_REQUEST_PARAMETER(1030, "Tham số yêu cầu không hợp lệ", HttpStatus.BAD_REQUEST),
+    SPACE_DOCUMENT_LIMIT_REACHED(1054, "Không gian đã đạt giới hạn tài liệu.", HttpStatus.CONFLICT),
     SPACE_QUOTA_EXCEEDED(1044, "Gói hiện tại đã đạt giới hạn số Space. Vui lòng nâng cấp gói.", HttpStatus.CONFLICT),
     AI_TOKEN_QUOTA_EXCEEDED(1045, "Gói hiện tại đã dùng hết quota token AI. Vui lòng nâng cấp gói hoặc chờ chu kỳ mới.", HttpStatus.TOO_MANY_REQUESTS),
     PLAN_DOWNGRADE_BLOCKED(1046, "Bạn đang sở hữu nhiều Space hơn giới hạn của gói muốn hạ.", HttpStatus.CONFLICT),

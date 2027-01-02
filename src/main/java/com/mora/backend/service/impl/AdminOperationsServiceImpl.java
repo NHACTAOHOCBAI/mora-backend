@@ -150,7 +150,8 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
     private AdminOperationsResponses.SpaceSummary spaceSummary(Space space) {
         return AdminOperationsResponses.SpaceSummary.builder().id(space.getId()).name(space.getName())
                 .ownerName(space.getUser() == null ? "—" : space.getUser().displayName()).memberCount(members.findBySpaceId(space.getId()).size())
-                .documentCount(documents.findBySpaceId(space.getId()).size()).createdAt(space.getCreatedAt()).lastActivityAt(space.getLastActivityAt()).build();
+                .maxDocumentsPerSpace(com.mora.backend.service.DocumentLimits.forSpace(space, spaces))
+                .documentCount(Math.toIntExact(documents.countBySpaceId(space.getId()))).createdAt(space.getCreatedAt()).lastActivityAt(space.getLastActivityAt()).build();
     }
 
     private AdminOperationsResponses.DocumentSummary documentSummary(Document document) {

@@ -4,6 +4,9 @@ import lombok.*;
 import java.time.LocalDateTime;
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class EntitlementResponse {
+    private Integer maxDocumentsPerSpace;
+    public int getMaxDocumentSizeBytes() { return com.mora.backend.model.entity.PlanTier.MAX_DOCUMENT_BYTES; }
+
     private boolean unlimited;
     private boolean downgradeBlocked;
     private PlanTier plan; private String planName; private int maxOwnedSpaces; private long tokenLimit;

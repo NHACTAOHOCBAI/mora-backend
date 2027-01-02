@@ -70,6 +70,9 @@ public final class AdminOperationsResponses {
 
     @Data @Builder @NoArgsConstructor @AllArgsConstructor
     public static class SpaceSummary {
+        private Integer maxDocumentsPerSpace;
+        public int getMaxDocumentSizeBytes() { return com.mora.backend.model.entity.PlanTier.MAX_DOCUMENT_BYTES; }
+
         private Long id; private String name; private String ownerName; private int memberCount; private int documentCount;
         private LocalDateTime createdAt; private LocalDateTime lastActivityAt;
     }
