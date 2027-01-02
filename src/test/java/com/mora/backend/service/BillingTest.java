@@ -41,7 +41,7 @@ class BillingTest {
     }
 
     void change(PlanTier tier) {
-        billing.changePlan(owner, new PlanChangeRequest(tier), "self_service");
+        billing.changePlan(owner, new PlanChangeRequest(tier), "admin");
         users.flush();
     }
 

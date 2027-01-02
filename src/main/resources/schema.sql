@@ -225,6 +225,17 @@ CREATE INDEX IF NOT EXISTS idx_ai_usage_operation ON ai_usage_events (operation)
 ALTER TABLE ai_usage_events ADD COLUMN IF NOT EXISTS user_id BIGINT;
 CREATE INDEX IF NOT EXISTS idx_ai_usage_user_created_at ON ai_usage_events (user_id, created_at);
 
+CREATE TABLE IF NOT EXISTS plan_upgrade_requests (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id),
+    current_plan VARCHAR(20) NOT NULL, requested_plan VARCHAR(20) NOT NULL,
+    status VARCHAR(20) NOT NULL, created_at TIMESTAMP NOT NULL,
+    reviewed_by BIGINT REFERENCES users(id), reviewed_at TIMESTAMP,
+    rejection_reason VARCHAR(500), cancelled_at TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_upgrade_per_user
+    ON plan_upgrade_requests(user_id) WHERE status = 'PENDING';
+CREATE INDEX IF NOT EXISTS upgrade_queue ON plan_upgrade_requests(status, created_at, id);
+
 CREATE TABLE IF NOT EXISTS plan_change_history (
     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, from_plan VARCHAR(20),
     to_plan VARCHAR(20) NOT NULL, source VARCHAR(30) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -255,5 +266,6 @@ ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (
     'SPACE_INVITATION', 'SPACE_MEMBER_JOINED', 'SPACE_MEMBER_LEFT', 'SPACE_MEMBER_REMOVED',
     'DOCUMENT_READY', 'DOCUMENT_FAILED', 'FLASHCARD_CREATED', 'QUIZ_CREATED',
+    'PLAN_REQUESTED', 'PLAN_APPROVED', 'PLAN_REJECTED',
     'AI_QUOTA_WARNING', 'AI_QUOTA_EXHAUSTED', 'ADMIN_SPACE_NOTICE', 'ADMIN_DOCUMENT_NOTICE'
 ));

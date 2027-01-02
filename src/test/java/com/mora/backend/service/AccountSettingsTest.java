@@ -126,6 +126,74 @@ class AccountSettingsTest {
         call(401, null, "POST", "billing/plan-change", "{\"plan\":\"PRO\"}");
     }
 
+    @Autowired com.mora.backend.repository.PlanUpgradeRepository upgrades;
+
+    private String reviewerToken() {
+        var admin = users.save(User.builder().fullName("Reviewer").email(java.util.UUID.randomUUID()+"@example.org")
+                .password("unused").role(Role.ROLE_ADMIN).active(true).build());
+        return sessions.issue(new AccountPrincipal(admin), false);
+    }
+
+    private String pendingId() {
+        return upgrades.findByUserIdAndStatus(user.getId(), PlanUpgrade.Status.PENDING).orElseThrow().getId().toString();
+    }
+
+    @Test void upgradeRequiresReview() throws Exception {
+        var admin = reviewerToken();
+        String path = "billing/upgrade-requests", pro = "{\"plan\":\"PRO\"}";
+        call(403, token, "POST", "billing/plan-change", pro);
+        call(200, token, "POST", path, pro);
+        var id = pendingId();
+        assertEquals(PlanTier.FREE, users.findById(user.getId()).orElseThrow().getPlanTier());
+        call(409, token, "POST", path, pro);
+        assertTrue(call(200, token, "GET", "billing/entitlement", "").contains("pendingUpgrade"));
+        String review = "admin/plan-requests/" + id + "/approve";
+        call(403, token, "POST", review, "{}");
+        assertTrue(call(200, admin, "GET", "admin/plan-requests?status=PENDING&q=Mai", "").contains(user.getEmail()));
+        call(200, admin, "POST", review, "{}");
+        call(409, admin, "POST", review, "{}");
+        assertEquals(PlanTier.PRO, users.findById(user.getId()).orElseThrow().getPlanTier());
+        assertTrue(call(200, token, "GET", path, "").contains("APPROVED"));
+        call(200, token, "POST", "billing/plan-change", "{\"plan\":\"FREE\"}");
+        call(409, token, "POST", path, "{\"plan\":\"TEAM\"}");
+    }
+
+    @Test void onlyOneAdminCanApprove() throws Exception {
+        String a = reviewerToken(), b = reviewerToken();
+        call(200, token, "POST", "billing/upgrade-requests", "{\"plan\":\"TEAM\"}");
+        String id = pendingId();
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var attempts = java.util.List.of(a, b).stream().map(auth -> pool.submit(() -> {
+                var req = HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/admin/plan-requests/"+id+"/approve"))
+                    .header("Authorization", "Bearer "+auth).POST(HttpRequest.BodyPublishers.noBody()).build();
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return http.send(req, HttpResponse.BodyHandlers.ofString()).statusCode();
+            })).toList();
+            int first = attempts.getFirst().get(), second = attempts.getLast().get();
+            assertEquals(200, Math.min(first, second));
+            assertEquals(409, Math.max(first, second));
+        }
+        assertEquals(1, jdbc.queryForObject("select count(*) from plan_change_history where user_id=? and source='approval'", Integer.class, user.getId()));
+        assertEquals(1, jdbc.queryForObject("select count(*) from notifications where recipient_id=? and type='PLAN_APPROVED'", Integer.class, user.getId()));
+        assertEquals(PlanTier.TEAM, users.findById(user.getId()).orElseThrow().getPlanTier());
+    }
+
+    @Test void rejectionAndCancellation() throws Exception {
+        String path = "billing/upgrade-requests", team = "{\"plan\":\"TEAM\"}";
+        String admin = reviewerToken();
+        call(200, token, "POST", path, team);
+        String reject = "admin/plan-requests/" + pendingId() + "/reject";
+        call(400, admin, "POST", reject, "{\"reason\":\" \"}");
+        call(200, admin, "POST", reject, "{\"reason\":\"Check details\"}");
+        assertTrue(call(200, token, "GET", path, "").contains("Check details"));
+        call(200, token, "POST", path, team);
+        String cancel = path + "/" + pendingId();
+        call(409, admin, "DELETE", cancel, "");
+        call(200, token, "DELETE", cancel, "");
+        assertEquals(PlanTier.FREE, users.findById(user.getId()).orElseThrow().getPlanTier());
+    }
+
     @Test void adminCanSeeMemberPlan() throws Exception {
         user.setPlanTier(PlanTier.PRO);
         users.save(user);

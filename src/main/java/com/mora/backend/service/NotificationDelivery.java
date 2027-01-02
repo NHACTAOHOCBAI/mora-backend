@@ -57,6 +57,30 @@ public class NotificationDelivery {
         signal(uid, n.getId(), "NOTIFICATION_CREATED");
     }
 
+    public void upgrade(PlanUpgrade request) {
+        String plan = request.getRequestedPlan().getDisplayName();
+        if (request.getStatus() == PlanUpgrade.Status.PENDING) {
+            String message = request.getUser().displayName() + " yêu cầu nâng từ "
+                    + request.getCurrentPlan().getDisplayName() + " lên " + plan + ".";
+            em.createQuery("select u from User u where u.role = :role and u.active = true", User.class)
+                    .setParameter("role", Role.ROLE_ADMIN).getResultList()
+                    .forEach(admin -> planNotice(admin, request, PLAN_REQUESTED, message));
+        } else {
+            boolean approved = request.getStatus() == PlanUpgrade.Status.APPROVED;
+            planNotice(request.getUser(), request, approved ? PLAN_APPROVED : PLAN_REJECTED,
+                    "Yêu cầu nâng lên " + plan + (approved ? " đã được duyệt. Gói mới đã có hiệu lực."
+                    : " đã bị từ chối. Xem lý do trong lịch sử yêu cầu."));
+        }
+    }
+
+    private void planNotice(User recipient, PlanUpgrade request, NotificationType type, String message) {
+        var notice = inbox.save(Notification.builder().recipient(recipient).type(type).targetId(request.getId())
+                .eventKey("plan:" + request.getId() + ":" + type)
+                .metadata(java.util.Map.of("title", "Yêu cầu nâng gói", "message", message))
+                .createdAt(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).build());
+        signal(recipient.getId(), notice.getId(), "PLAN_UPDATED");
+    }
+
     public void invitation(SpaceMemberInvitation invite) {
         Long uid = invite.getInvitee().getId();
         String key = "invite:" + invite.getId();

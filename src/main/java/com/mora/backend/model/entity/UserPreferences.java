@@ -23,7 +23,7 @@ public class UserPreferences {
 
     public boolean allows(NotificationType type) {
         return switch (type) {
-            case ADMIN_SPACE_NOTICE, ADMIN_DOCUMENT_NOTICE -> true;
+            case PLAN_REQUESTED, PLAN_APPROVED, PLAN_REJECTED, ADMIN_SPACE_NOTICE, ADMIN_DOCUMENT_NOTICE -> true;
             case SPACE_INVITATION -> spaceInvitation;
             case SPACE_MEMBER_JOINED, SPACE_MEMBER_LEFT, SPACE_MEMBER_REMOVED -> spaceMembers;
             case DOCUMENT_READY -> documentReady;

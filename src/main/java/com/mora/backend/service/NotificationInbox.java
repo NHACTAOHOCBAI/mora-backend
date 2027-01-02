@@ -28,7 +28,7 @@ public class NotificationInbox {
         SPACE(ADMIN_SPACE_NOTICE, SPACE_INVITATION, SPACE_MEMBER_JOINED, SPACE_MEMBER_LEFT, SPACE_MEMBER_REMOVED),
         DOCUMENT(ADMIN_DOCUMENT_NOTICE, DOCUMENT_READY, DOCUMENT_FAILED),
         STUDY(FLASHCARD_CREATED, QUIZ_CREATED),
-        QUOTA(AI_QUOTA_WARNING, AI_QUOTA_EXHAUSTED);
+        QUOTA(PLAN_REQUESTED, PLAN_APPROVED, PLAN_REJECTED, AI_QUOTA_WARNING, AI_QUOTA_EXHAUSTED);
         final List<NotificationType> types;
         Category(NotificationType... types) { this.types = List.of(types); }
     }
@@ -76,7 +76,7 @@ public class NotificationInbox {
                 message = n.getType() == AI_QUOTA_WARNING ? "Bạn đã sử dụng 80% hạn mức AI trong kỳ."
                     : "Bạn đã sử dụng hết hạn mức AI trong kỳ.";
             }
-            case ADMIN_SPACE_NOTICE, ADMIN_DOCUMENT_NOTICE -> {
+            case PLAN_REQUESTED, PLAN_APPROVED, PLAN_REJECTED, ADMIN_SPACE_NOTICE, ADMIN_DOCUMENT_NOTICE -> {
                 title = n.getMetadata().get("title");
                 message = n.getMetadata().get("message");
             }

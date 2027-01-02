@@ -16,6 +16,7 @@ public class BillingServiceImpl implements BillingService {
     private final UserRepository users;
     private final SpaceRepository spaces;
     private final AiUsageEventRepository usage;
+    private final PlanUpgradeRepository upgrades;
     private final PlanChangeHistoryRepository history;
     private final jakarta.persistence.EntityManager entityManager;
 
@@ -39,7 +40,12 @@ public class BillingServiceImpl implements BillingService {
         if (isAdmin(user)) throw new AppException(ErrorCode.UNAUTHORIZED);
         PlanTier target = request.plan();
         PlanTier current = user.getPlanTier();
+        if (target.ordinal() > current.ordinal() && !"admin".equals(source) && !"approval".equals(source))
+            throw new AppException(ErrorCode.UNAUTHORIZED);
         if (target == current || target == user.getScheduledPlanTier()) return response(user);
+        var pending = upgrades.findByUserIdAndStatus(user.getId(), PlanUpgrade.Status.PENDING);
+        if ("admin".equals(source)) pending.ifPresent(PlanUpgrade::cancel);
+        else if (pending.isPresent()) throw new AppException(ErrorCode.UPGRADE_CONFLICT);
         if (target.ordinal() > current.ordinal()) {
             activate(user, target, source, LocalDateTime.now());
         } else {
@@ -142,6 +148,8 @@ public class BillingServiceImpl implements BillingService {
     private EntitlementResponse response(User user) {
         var result = EntitlementResponse.builder().ownedSpaces(owned(user));
         if (isAdmin(user)) return result.unlimited(true).planName("Quản trị viên").build();
+        upgrades.findByUserIdAndStatus(user.getId(), PlanUpgrade.Status.PENDING)
+                .ifPresent(r -> result.pendingUpgrade(UpgradeView.of(r)));
         long tokens = used(user);
         PlanTier plan = user.getPlanTier();
         return result.maxDocumentsPerSpace(plan.getMaxDocumentsPerSpace()).plan(plan).planName(plan.getDisplayName()).maxOwnedSpaces(plan.getMaxOwnedSpaces())

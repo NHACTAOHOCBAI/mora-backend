@@ -300,3 +300,12 @@ Mỗi PDF tối đa 15 MB (15.728.640 byte). Hạn mức dùng chung theo gói c
 Mọi trạng thái đều chiếm chỗ, kể cả tệp lỗi. Thử lại không chiếm thêm chỗ. Khi hạ gói, hệ thống giữ tài liệu cũ và chỉ cho tải thêm khi số tệp thấp hơn hạn mức.
 
 API gói và Space trả về `maxDocumentsPerSpace` và `maxDocumentSizeBytes`. Lỗi 1054 (HTTP 409) trả số tài liệu và hạn mức trong `result`. Tệp quá lớn trả HTTP 413. Giới hạn multipart toàn yêu cầu là 16 MB để chứa phần bao. Khi triển khai, proxy phải chấp nhận ít nhất 16 MB cho yêu cầu upload. Không cần migration.
+
+## Phê duyệt nâng gói
+
+Mỗi tài khoản có tối đa một yêu cầu đang chờ. Quyền lợi hiện tại được giữ nguyên đến khi Admin duyệt. Chu kỳ mới bắt đầu lúc duyệt. Chưa tích hợp thanh toán.
+
+- Người dùng gửi `POST /api/billing/upgrade-requests` với `{"plan":"PRO"}` hoặc `{"plan":"TEAM"}`. GET cùng đường dẫn trả lịch sử phân trang (10 mục, page từ 0). DELETE theo /{id} hủy yêu cầu của chính mình. Entitlement trả pendingUpgrade nếu có.
+- Admin dùng GET /api/admin/plan-requests (status, plan, q, page), /stats và /{id}. POST /{id}/approve để duyệt hoặc /{id}/reject với trường reason từ 1 đến 500 ký tự. Xử lý trùng trả 409. API plan-change của người dùng trả 403 nếu gọi nâng gói trực tiếp.
+- Triển khai backend trước frontend. Kiểm tra bảng plan_upgrade_requests, chỉ mục PostgreSQL one_pending_upgrade_per_user và ràng buộc notifications_type_check sau khi khởi động vì SQL init cho phép tiếp tục sau lỗi. Không chạy lại toàn bộ schema bằng tay trên dữ liệu đang dùng.
+- Ghi chú cho báo cáo KLTN: bổ sung use case gửi, hủy và xét duyệt, bảng plan_upgrade_requests và màn hình quản trị. plan_change_history chỉ ghi khi đổi gói thực sự.
