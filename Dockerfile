@@ -15,6 +15,7 @@ RUN ./mvnw clean package -DskipTests
 # Run stage
 FROM eclipse-temurin:26-jre
 WORKDIR /app
+ENV MORA_TIME_ZONE=UTC
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
